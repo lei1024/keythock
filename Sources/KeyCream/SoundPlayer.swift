@@ -1,125 +1,394 @@
 import AVFoundation
 import AudioToolbox
 
-/** Plays the sound assigned to each key from a Mechvibes pack loaded into memory. */
+/** Plays key press/release sounds, mouse clicks and optional Return ding from bundled or user packs. */
 final class SoundPlayer {
-    private struct PreparedSound {
+    struct PreparedSound {
         let buffer: AVAudioPCMBuffer
         let gain: Float
+    }
+
+    struct LoadedKey {
+        let down: PreparedSound
+        let up: PreparedSound?
     }
 
     private let engine = AVAudioEngine()
     private let format: AVAudioFormat
     /** Several nodes so fast typing overlaps instead of cutting the previous click. */
     private var players: [AVAudioPlayerNode] = []
-    /** Each player's sound gain, kept so a volume change also reaches sounds still playing. */
-    private var playerGains: [Float] = []
     private var nextPlayer = 0
-    private var sounds: [String: PreparedSound] = [:]
+    private var keys: [String: LoadedKey] = [:]
+    private var availableCodes: Set<Int> = []
+    private var isKeycapSet = false
+    private var effects: [String: PreparedSound] = [:]
+    private var packVolume: Float = 1
+    private var currentPackID: String?
     private var configObserver: NSObjectProtocol?
+    private var pauseWorkItem: DispatchWorkItem?
+    private let audioQueue = DispatchQueue(label: "com.lei1024.keycream.audio", qos: .userInteractive)
 
-    /** Player volume goes above 1 when a quiet file needs boosting, so the user level is applied per play. */
-    var volume: Float = 1.0 {
-        didSet {
-            for (index, player) in players.enumerated() where player.isPlaying {
-                player.volume = playerGains[index] * volume
-            }
-        }
+    /** Idle pause shuts the audio engine down after a quiet stretch so it never holds audio hardware. */
+    static var idlePauseSeconds: TimeInterval = 60
+
+    /** User settings, applied on next play or immediately. */
+    var volume: Float = 1.0
+    var varyPitch = true
+    var stereoPanning = true
+    var playKeyRelease = true
+    var playMouseSounds = false
+    var dingOnReturn = false
+    /** -1...1, shifts pitch by up to ±3 semitones. */
+    var tonePitch: Float = 0 {
+        didSet { toneRate = exp2(max(-1, min(1, tonePitch)) * 3 / 12) }
     }
+    private var toneRate: Float = 1
 
     /** nil plays through the system default output. */
     private(set) var outputDevice: AudioObjectID?
 
-    init(playerCount: Int = 10) throws {
-        format = engine.mainMixerNode.outputFormat(forBus: 0)
+    init(playerCount: Int = 16) throws {
+        format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)!
         for _ in 0..<playerCount {
             let player = AVAudioPlayerNode()
             engine.attach(player)
             engine.connect(player, to: engine.mainMixerNode, format: format)
             players.append(player)
         }
-        playerGains = Array(repeating: 1, count: playerCount)
         try engine.start()
+        scheduleIdlePause()
 
         configObserver = NotificationCenter.default.addObserver(
-            forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
         ) { [weak self] _ in
-            self?.routeOutput()
-            self?.restartEngine()
+            guard let self else { return }
+            self.audioQueue.async {
+                self.routeOutput()
+            }
         }
     }
 
     deinit {
+        pauseWorkItem?.cancel()
         if let configObserver { NotificationCenter.default.removeObserver(configObserver) }
         engine.stop()
     }
 
-    /** Replaces the current sounds only when the whole pack loads, so a broken pack keeps the old one playing. */
+    // MARK: - Loading
+
+    /** Loads the pack and shared effects off the calling thread's critical path. */
     func load(_ pack: SoundPack) throws {
         let config = pack.config
-        let packVolume = Float(config.recommendedVolume ?? 1.0)
-        var loaded: [String: PreparedSound] = [:]
+        let packVol = Float(config.recommendedVolume ?? 1.0)
+        var loadedKeys: [String: LoadedKey] = [:]
+        var loadedCodes: Set<Int> = []
 
-        switch config.keyDefineType {
-        case .multi:
-            var fileSounds: [String: PreparedSound] = [:]
-            for (code, definition) in config.defines {
-                guard case let .file(name)? = definition else { continue }
-                if fileSounds[name] == nil {
-                    let raw = try Self.loadBuffer(pack.directory.appendingPathComponent(name))
-                    fileSounds[name] = try Self.prepare(raw, format: format, packVolume: packVolume)
-                }
-                loaded[code] = fileSounds[name]
+        if pack.isKeycapFolder {
+            let audioExts = ["wav", "caf", "aiff", "aif", "m4a", "mp3"]
+            guard let files = try? FileManager.default.contentsOfDirectory(atPath: pack.directory.path) else {
+                throw Self.error("Cannot read \(pack.directory.lastPathComponent)")
             }
-        case .single:
-            let source = try Self.loadBuffer(pack.directory.appendingPathComponent(config.sound))
-            let sampleRate = source.format.sampleRate
-            for (code, definition) in config.defines {
-                guard case let .range(startMs, durationMs)? = definition, durationMs > 0 else { continue }
-                let start = Int(sampleRate * (startMs / 1000))
-                let length = Int(sampleRate * (durationMs / 1000))
-                guard length > 0, start + length <= Int(source.frameLength),
-                      let slice = Self.copy(source, from: start, length: length) else { continue }
-                loaded[code] = try Self.prepare(slice, format: format, packVolume: packVolume)
+            var downRaw: [Int: AVAudioPCMBuffer] = [:]
+            var upRaw: [Int: AVAudioPCMBuffer] = [:]
+            for file in files {
+                let ext = (file as NSString).pathExtension.lowercased()
+                guard audioExts.contains(ext) else { continue }
+                let stem = (file as NSString).deletingPathExtension
+                let isDown: Bool
+                let codePart: String
+                if stem.hasSuffix("-down") { isDown = true; codePart = String(stem.dropLast(5)) }
+                else if stem.hasSuffix("-up") { isDown = false; codePart = String(stem.dropLast(3)) }
+                else { continue }
+                guard let code = Int(codePart), code > 0 else { continue }
+                let url = pack.directory.appendingPathComponent(file)
+                let raw = try Self.loadBuffer(url)
+                if isDown { downRaw[code] = raw } else { upRaw[code] = raw }
+            }
+            for (code, raw) in downRaw {
+                let down = try Self.prepare(raw, format: format, packVolume: packVol)
+                let up = upRaw[code].flatMap { try? Self.prepare($0, format: format, packVolume: packVol * 0.9) }
+                loadedKeys[String(code)] = LoadedKey(down: down, up: up)
+                loadedCodes.insert(code)
+            }
+        } else {
+            switch config.keyDefineType {
+            case .multi:
+                var preparedByFile: [String: PreparedSound] = [:]
+                var releaseByFile: [String: PreparedSound] = [:]
+                for (code, definition) in config.defines {
+                    guard let definition else { continue }
+                    switch definition {
+                    case .file(let name):
+                        if preparedByFile[name] == nil {
+                            let raw = try Self.loadBuffer(pack.directory.appendingPathComponent(name))
+                            preparedByFile[name] = try Self.prepare(raw, format: format, packVolume: packVol)
+                        }
+                        if let down = preparedByFile[name] {
+                            loadedKeys[code] = LoadedKey(down: down, up: nil)
+                            if let intCode = Int(code) { loadedCodes.insert(intCode) }
+                        }
+                    case .slice(let startMs, let durationMs):
+                        if let down = try Self.sliceSound(pack, config: config, startMs: startMs, durationMs: durationMs, packVol: packVol, format: format, cache: &preparedByFile, key: "\(startMs)-\(durationMs)") {
+                            loadedKeys[code] = LoadedKey(down: down, up: nil)
+                        }
+                    case .pair(let startMs, let durationMs, let releaseStartMs, let releaseDurationMs):
+                        if let down = try Self.sliceSound(pack, config: config, startMs: startMs, durationMs: durationMs, packVol: packVol, format: format, cache: &preparedByFile, key: "\(startMs)-\(durationMs)"),
+                           let up = try Self.sliceSound(pack, config: config, startMs: releaseStartMs, durationMs: releaseDurationMs, packVol: packVol * 0.9, format: format, cache: &releaseByFile, key: "\(releaseStartMs)-\(releaseDurationMs)") {
+                            loadedKeys[code] = LoadedKey(down: down, up: up)
+                        }
+                    }
+                }
+            case .single:
+                let source = try Self.loadBuffer(pack.directory.appendingPathComponent(config.sound))
+                let sampleRate = source.format.sampleRate
+                for (code, definition) in config.defines {
+                    guard let definition else { continue }
+                    let startMs: Double
+                    let durationMs: Double
+                    var releaseSlice: (Double, Double)?
+                    switch definition {
+                    case .slice(let s, let d): startMs = s; durationMs = d
+                    case .pair(let s, let d, let rs, let rd): startMs = s; durationMs = d; releaseSlice = (rs, rd)
+                    case .file: continue
+                    }
+                    let start = Int(sampleRate * (startMs / 1000))
+                    let length = Int(sampleRate * (durationMs / 1000))
+                    guard length > 0, start + length <= Int(source.frameLength),
+                          let slice = Self.copy(source, from: start, length: length),
+                          let down = try? Self.prepare(slice, format: format, packVolume: packVol) else { continue }
+                    var up: PreparedSound? = nil
+                    if let (rs, rd) = releaseSlice {
+                        let rStart = Int(sampleRate * (rs / 1000))
+                        let rLen = Int(sampleRate * (rd / 1000))
+                        if let rSlice = Self.copy(source, from: rStart, length: rLen) {
+                            up = try? Self.prepare(rSlice, format: format, packVolume: packVol * 0.9)
+                        }
+                    }
+                    loadedKeys[code] = LoadedKey(down: down, up: up)
+                    if let intCode = Int(code) { loadedCodes.insert(intCode) }
+                }
             }
         }
 
-        guard !loaded.isEmpty else { throw Self.error("\(config.name) has no playable sounds") }
-        sounds = loaded
-        print("Loaded \(config.name): \(loaded.count) keys")
+        guard !loadedKeys.isEmpty else { throw Self.error("\(config.name) has no playable sounds") }
+
+        // Shared mouse / Return effects (bundled with the app, MIT from Kliq).
+        var loadedEffects: [String: PreparedSound] = [:]
+        if let effectRoot = Bundle.main.resourceURL?.appendingPathComponent("Effects") {
+            for name in ["left-down", "left-up", "right-down", "right-up", "click", "ding"] {
+                let url = effectRoot.appendingPathComponent("\(name).wav")
+                if let raw = try? Self.loadBuffer(url),
+                   let prepared = try? Self.prepare(raw, format: format, packVolume: packVol) {
+                    loadedEffects[name] = prepared
+                }
+            }
+        }
+
+        audioQueue.async {
+            self.keys = loadedKeys
+            self.availableCodes = loadedCodes
+            self.isKeycapSet = pack.isKeycapFolder
+            self.effects = loadedEffects
+            self.packVolume = packVol
+            self.currentPackID = pack.id
+        }
+        print("Loaded \(pack.name): \(loadedKeys.count) keys, release=\(pack.isKeycapFolder)")
     }
 
-    func play(code: String) {
-        guard let sound = sounds[code] else { return }
-        if !engine.isRunning { restartEngine() }
+    private static func sliceSound(_ pack: SoundPack, config: SoundPackConfig, startMs: Double, durationMs: Double, packVol: Float, format: AVAudioFormat, cache: inout [String: PreparedSound], key: String) throws -> PreparedSound? {
+        let cacheKey = "\(config.sound):\(key)"
+        if let cached = cache[cacheKey] { return cached }
+        let source = try loadBuffer(pack.directory.appendingPathComponent(config.sound))
+        let sampleRate = source.format.sampleRate
+        let start = Int(sampleRate * (startMs / 1000))
+        let length = Int(sampleRate * (durationMs / 1000))
+        guard length > 0, start + length <= Int(source.frameLength),
+              let slice = copy(source, from: start, length: length) else { return nil }
+        let prepared = try prepare(slice, format: format, packVolume: packVol)
+        cache[cacheKey] = prepared
+        return prepared
+    }
 
+    // MARK: - Playback
+
+    func play(code: String, isDown: Bool = true) {
+        audioQueue.async { [self] in
+            guard let match = resolveKey(code: code, isDown: isDown, keys: keys, availableCodes: availableCodes, isKeycapSet: isKeycapSet, playKeyRelease: playKeyRelease) else { return }
+            playPrepared(match.sound, gainScale: match.gainScale, pan: panFor(code: code), forceRate: match.forceRate)
+        }
+    }
+
+    struct KeyResolution {
+        let sound: PreparedSound
+        let gainScale: Float
+        let forceRate: Float?
+    }
+
+    /** Pure resolution rule for a key press or release; unit-tested across all packs. */
+    func resolveKey(code: String, isDown: Bool, keys: [String: LoadedKey], availableCodes: Set<Int>, isKeycapSet: Bool, playKeyRelease: Bool) -> KeyResolution? {
+        let key: LoadedKey?
+        if let direct = keys[code] {
+            key = direct
+        } else if isKeycapSet, let intCode = Int(code), let resolved = KeyMapper.resolve(intCode, available: availableCodes) {
+            key = keys[String(resolved)]
+        } else if let mapped = fallbackForNonKeycap(code: code) {
+            key = keys[mapped]
+        } else {
+            key = nil
+        }
+        guard let k = key else { return nil }
+        if isDown {
+            return KeyResolution(sound: k.down, gainScale: 1, forceRate: nil)
+        } else if playKeyRelease {
+            if let up = k.up {
+                return KeyResolution(sound: up, gainScale: 0.85, forceRate: nil)
+            } else {
+                // Gentle synthesized release when a pack has no upstroke sample.
+                return KeyResolution(sound: k.down, gainScale: 0.42, forceRate: 1.12)
+            }
+        }
+        return nil
+    }
+
+    private func fallbackForNonKeycap(code: String) -> String? {
+        // Extended Mechvibes codes like 61xxx or missing media keys fall back to an F-key or number-row key.
+        if let intCode = Int(code), intCode >= 60000 {
+            return "63" // F5
+        }
+        return nil
+    }
+
+
+    /** Test helper: returns list of standard macOS key codes that would produce no sound for this pack. */
+    func selfTestMissingKeys() -> [Int64] {
+        audioQueue.sync { [self] in
+            var missing: [Int64] = []
+            // Cover letters, digits, space, return, tab, esc, backspace, shifts, cmd, opt, ctrl, caps, arrows, F1-F12
+            let testCodes: [Int64] = Array(0...49) + [53, 54, 55, 56, 57, 58, 59, 60, 61, 62,
+                                                       96, 97, 98, 99, 100, 101, 103, 109, 111, 118, 120, 122,
+                                                       123, 124, 125, 126]
+            for vk in testCodes {
+                let code = KeyCodeMap.mechvibesCode(for: vk) ?? KeyMapper.scanCode(for: vk).map(String.init) ?? "\(vk)"
+                if resolveKey(code: code, isDown: true, keys: keys, availableCodes: availableCodes, isKeycapSet: isKeycapSet, playKeyRelease: true) == nil {
+                    missing.append(vk)
+                } else if resolveKey(code: code, isDown: false, keys: keys, availableCodes: availableCodes, isKeycapSet: isKeycapSet, playKeyRelease: true) == nil {
+                    missing.append(vk)
+                }
+            }
+            return missing
+        }
+    }
+
+    func playMouse(button: Int, isDown: Bool) {
+        audioQueue.async { [self] in
+            guard playMouseSounds, !effects.isEmpty else { return }
+            let names: [String]
+            if isDown {
+                names = button == 1 ? ["right-down", "click"] : ["left-down", "click"]
+            } else {
+                names = button == 1 ? ["right-up", "click"] : ["left-up", "click"]
+            }
+            guard let sound = firstEffect(names) else { return }
+            let scale: Float = isDown ? 0.9 : 0.65
+            playPrepared(sound, gainScale: scale, pan: 0, forceRate: isDown ? nil : 1.06)
+        }
+    }
+
+    func playDing() {
+        audioQueue.async { [self] in
+            guard dingOnReturn, let sound = effects["ding"] else { return }
+            playPrepared(sound, gainScale: 0.7, pan: 0, forceRate: nil)
+        }
+    }
+
+    /** Audition a few keys when picking a pack or moving the volume slider. */
+    func playPreview() {
+        for (index, code) in ["30", "31", "57"].enumerated() {
+            audioQueue.asyncAfter(deadline: .now() + 0.11 * Double(index)) { [self] in
+                guard let key = keys[code] ?? keys.values.first else { return }
+                playPrepared(key.down, gainScale: 1, pan: 0, forceRate: nil)
+            }
+        }
+    }
+
+    private func firstEffect(_ names: [String]) -> PreparedSound? {
+        for name in names where effects[name] != nil { return effects[name] }
+        return nil
+    }
+
+    private func fallbackKey(for code: String) -> LoadedKey? {
+        guard isKeycapSet, let intCode = Int(code),
+              let resolved = KeyMapper.resolve(intCode, available: availableCodes) else { return nil }
+        return keys[String(resolved)]
+    }
+
+    private func panFor(code: String) -> Float {
+        guard stereoPanning, let intCode = Int(code) else { return 0 }
+        return KeyMapper.pan(forScanCode: intCode)
+    }
+
+    private func playPrepared(_ sound: PreparedSound, gainScale: Float, pan: Float, forceRate: Float?) {
+        ensureRunning()
         let player = players[nextPlayer]
-        playerGains[nextPlayer] = sound.gain
         nextPlayer = (nextPlayer + 1) % players.count
+
+        let variation: Float = varyPitch ? [0.95, 0.975, 1.0, 1.025, 1.05].randomElement()! : 1
+        let rate = (forceRate ?? variation) * toneRate
+        let buffer = Self.repitched(sound.buffer, rate: rate) ?? sound.buffer
+
         player.stop()
-        player.volume = sound.gain * volume
-        player.scheduleBuffer(sound.buffer, at: nil)
+        player.pan = pan
+        player.volume = sound.gain * packVolume * volume * gainScale
+        player.scheduleBuffer(buffer, at: nil, options: .interrupts)
         player.play()
+        scheduleIdlePause()
     }
 
-    /** nil plays through the system default. Call it again when the default changes, since the engine keeps the device it was given. */
-    func setOutputDevice(_ device: AudioObjectID?) {
-        outputDevice = device
+    // MARK: - Engine lifecycle
+
+    private func ensureRunning() {
+        guard !engine.isRunning else { return }
+        do {
+            try engine.start()
+        } catch {
+            engine.connect(engine.mainMixerNode, to: engine.outputNode, format: nil)
+            try? engine.start()
+        }
         routeOutput()
     }
 
-    /** Moves the engine only when it plays somewhere else, since moving it cuts off sounds in progress. */
+    private func scheduleIdlePause() {
+        pauseWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.engine.isRunning else { return }
+            self.engine.pause()
+        }
+        pauseWorkItem = work
+        audioQueue.asyncAfter(deadline: .now() + Self.idlePauseSeconds, execute: work)
+    }
+
+    /** nil plays through the system default. */
+    func setOutputDevice(_ device: AudioObjectID?) {
+        audioQueue.async {
+            self.outputDevice = device
+            self.routeOutput()
+        }
+    }
+
     private func routeOutput() {
         guard let unit = engine.outputNode.audioUnit else { return }
         var target = outputDevice ?? OutputDevices.defaultDeviceID
         guard target != kAudioObjectUnknown, target != Self.currentDevice(of: unit) else { return }
+        let wasRunning = engine.isRunning
         engine.stop()
         let status = AudioUnitSetProperty(
             unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
             &target, UInt32(MemoryLayout<AudioObjectID>.size)
         )
         if status != noErr { print("Output device change failed: \(status)") }
-        restartEngine()
+        if wasRunning {
+            do { try engine.start() } catch { print("Audio engine restart failed: \(error)") }
+        }
     }
 
     private static func currentDevice(of unit: AudioUnit) -> AudioObjectID {
@@ -129,29 +398,21 @@ final class SoundPlayer {
         return device
     }
 
-    /** The engine stops itself when the output device changes, e.g. headphones plugged in. */
-    private func restartEngine() {
-        guard !engine.isRunning else { return }
-        do {
-            try engine.start()
-        } catch {
-            print("Audio engine restart failed: \(error)")
-        }
-    }
-
-    // MARK: - Loading
+    // MARK: - Loading & DSP
 
     private static func prepare(_ raw: AVAudioPCMBuffer, format: AVAudioFormat, packVolume: Float) throws -> PreparedSound {
         let converted = try convert(raw, to: format)
         applyProcessing(to: converted)
         let buffer = trimLeadingSilence(converted) ?? converted
         let (rms, peak) = loudness(of: buffer)
-        guard rms > 1e-4, peak > 1e-4 else {
-            return PreparedSound(buffer: buffer, gain: packVolume)
+        let baseGain: Float
+        if rms > 1e-4, peak > 1e-4 {
+            // Bring every key to the same RMS without pushing peaks past 0.92.
+            baseGain = min(max(min(0.04 / rms, 0.92 / peak), 0.05), 8.0)
+        } else {
+            baseGain = 1
         }
-        // Bring every key to the same RMS without pushing peaks past 0.92.
-        let gain = min(max(min(0.04 / rms, 0.92 / peak), 0.05), 8.0)
-        return PreparedSound(buffer: buffer, gain: gain * packVolume)
+        return PreparedSound(buffer: buffer, gain: baseGain)
     }
 
     private static func loadBuffer(_ url: URL) throws -> AVAudioPCMBuffer {
@@ -165,6 +426,15 @@ final class SoundPlayer {
 
     private static func convert(_ buffer: AVAudioPCMBuffer, to format: AVAudioFormat) throws -> AVAudioPCMBuffer {
         if buffer.format == format { return buffer }
+        // Fast path for mono -> stereo at same sample rate (common for wav recordings).
+        if buffer.format.sampleRate == format.sampleRate, buffer.format.channelCount == 1, format.channelCount == 2,
+           let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: buffer.frameLength),
+           let src = buffer.floatChannelData, let dst = output.floatChannelData {
+            dst[0].update(from: src[0], count: Int(buffer.frameLength))
+            dst[1].update(from: src[0], count: Int(buffer.frameLength))
+            output.frameLength = buffer.frameLength
+            return output
+        }
         guard let converter = AVAudioConverter(from: buffer.format, to: format) else {
             throw error("Cannot convert \(buffer.format) to \(format)")
         }
@@ -239,6 +509,27 @@ final class SoundPlayer {
         output.frameLength = AVAudioFrameCount(length)
         for channel in 0..<Int(buffer.format.channelCount) {
             destination[channel].update(from: source[channel] + start, count: length)
+        }
+        return output
+    }
+
+    /** Linear-interpolation pitch shift. A few thousand frames take microseconds. */
+    static func repitched(_ buffer: AVAudioPCMBuffer, rate: Float) -> AVAudioPCMBuffer? {
+        guard rate != 1, rate > 0, let src = buffer.floatChannelData else { return buffer }
+        let inFrames = Int(buffer.frameLength)
+        guard inFrames > 2 else { return buffer }
+        let outFrames = Int(Float(inFrames - 1) / rate)
+        guard outFrames > 1,
+              let output = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: AVAudioFrameCount(outFrames)),
+              let dst = output.floatChannelData else { return nil }
+        output.frameLength = AVAudioFrameCount(outFrames)
+        for channel in 0..<Int(buffer.format.channelCount) {
+            let s = src[channel], d = dst[channel]
+            for i in 0..<outFrames {
+                let position = Float(i) * rate
+                let index = min(inFrames - 2, Int(position))
+                d[i] = s[index] + (s[index + 1] - s[index]) * (position - Float(index))
+            }
         }
         return output
     }

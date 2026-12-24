@@ -2,7 +2,7 @@ import AppKit
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    private let app = AppController()
+    private let app: AppController
     private let settingsWindow = SettingsWindowController()
     private var statusItem: NSStatusItem!
     /** Kept so dragging the volume slider moves the checkmark while the menu is open. */
@@ -10,13 +10,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private var preferences: Preferences { app.preferences }
 
+    init(app: AppController? = nil) {
+        self.app = app ?? AppController()
+        super.init()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         let icon = NSImage(named: "MenuBarIconTemplate") ?? NSImage(systemSymbolName: "keyboard", accessibilityDescription: "KeyCream")
         icon?.isTemplate = true
         statusItem.button?.image = icon
         statusItem.button?.imagePosition = .imageLeading
-        // Filled in each time it opens, so it never shows a stale state.
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
@@ -31,13 +35,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let button = statusItem.button else { return }
         statusItem.length = preferences.showsNameInMenuBar ? NSStatusItem.variableLength : NSStatusItem.squareLength
         button.title = preferences.showsNameInMenuBar ? " KeyCream" : ""
-        button.alphaValue = preferences.dimsMenuBarIcon ? 0.5 : 1
+        // Dim the icon when sounds are off OR quieting, and show a distinct symbol when quieting.
+        if !preferences.isEnabled {
+            button.alphaValue = 0.45
+        } else if preferences.backgroundMode && !app.quietReasonTexts.isEmpty {
+            button.alphaValue = 0.65
+        } else {
+            button.alphaValue = preferences.dimsMenuBarIcon ? 0.5 : 1
+        }
     }
 
     // MARK: - Menu
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         guard menu === statusItem.menu else { return }
+        updateStatusButton()
         menu.removeAllItems()
 
         let shortcut = preferences.toggleShortcut
@@ -45,6 +57,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         toggle.keyEquivalentModifierMask = shortcut?.modifierFlags ?? []
         toggle.state = preferences.isEnabled ? .on : .off
         menu.addItem(toggle)
+
+        // Live quiet status & one-click ignore (inspired by Kliq's "wake" action)
+        if preferences.backgroundMode && !app.quietReasonTexts.isEmpty {
+            let reasons = app.quietReasonTexts.formatted(.list(type: .and).locale(Localization.locale))
+            let status = NSMenuItem(title: String(format: Localization.string("background_mode_active"), reasons), action: nil, keyEquivalent: "")
+            status.isEnabled = false
+            menu.addItem(status)
+            menu.addItem(item("quiet_ignore_now", #selector(ignoreQuietForNow)))
+        }
+
+        // Offer one-click pause of conflicting keyboard sound apps (Klack) when running.
+        if !app.detectedOtherSoundApps.isEmpty {
+            let names = app.detectedOtherSoundApps.joined(separator: ", ")
+            let title = String(format: Localization.string("quit_other_sound_apps"), names)
+            menu.addItem(NSMenuItem(title: title, action: #selector(quitOtherSoundApps), keyEquivalent: "").withTarget(self))
+        }
         menu.addItem(.separator())
 
         menu.addItem(submenu("volume", volumeMenu()))
@@ -62,11 +90,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(.separator())
         menu.addItem(item("settings_open", #selector(openSettings), key: ","))
-        // An item without an action is shown disabled while a check or download runs.
-        switch app.updateState {
-        case .idle: menu.addItem(item("check_for_updates", #selector(checkForUpdates)))
-        case .checking: menu.addItem(item("check_for_updates", nil))
-        case .downloading: menu.addItem(item("update_downloading", nil))
+        if preferences.checksForUpdates {
+            switch app.updateState {
+            case .idle: menu.addItem(item("check_for_updates", #selector(checkForUpdates)))
+            case .checking: menu.addItem(item("check_for_updates", nil))
+            case .downloading: menu.addItem(item("update_downloading", nil))
+            }
         }
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: Localization.string("quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
@@ -111,6 +140,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 menu.addItem(packItem)
             }
         }
+        menu.addItem(.separator())
+        menu.addItem(item("import_sound_pack", #selector(importSoundPack)))
+        menu.addItem(item("open_sound_packs_folder", #selector(openSoundPacksFolder)))
         return menu
     }
 
@@ -149,9 +181,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: - Actions
 
-    @objc private func toggleEnabled() {
-        app.toggleEnabled()
+    @objc private func toggleEnabled() { app.toggleEnabled() }
+
+    @objc private func ignoreQuietForNow() {
+        app.ignoreQuietForNow()
+        updateStatusButton()
     }
+
+    @objc private func quitOtherSoundApps() { app.quitOtherSoundApps() }
 
     @objc private func selectVolume(_ sender: NSMenuItem) {
         preferences.volume = Preferences.volumeLevels[sender.tag].value
@@ -167,16 +204,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         preferences.selectOutputDevice(app.outputDevices.first { $0.uid == uid })
     }
 
-    @objc private func openSettings() {
-        settingsWindow.show(app)
-    }
+    @objc private func importSoundPack() { app.openFileImporter() }
 
-    @objc private func checkForUpdates() {
-        app.checkForUpdates()
-    }
+    @objc private func openSoundPacksFolder() { app.openSoundPacksFolder() }
 
-    @objc private func openPermissionSettings() {
-        app.openPermissionSettings()
+    @objc private func openSettings() { settingsWindow.show(app) }
+
+    @objc private func checkForUpdates() { app.checkForUpdates() }
+
+    @objc private func openPermissionSettings() { app.openPermissionSettings() }
+}
+
+private extension NSMenuItem {
+    func withTarget(_ target: AnyObject) -> NSMenuItem {
+        self.target = target
+        return self
     }
 }
 

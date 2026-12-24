@@ -5,6 +5,7 @@ let package = Package(
     name: "KeyCream",
     platforms: [.macOS(.v14)],
     targets: [
-        .executableTarget(name: "KeyCream", path: "Sources/KeyCream")
+        .executableTarget(name: "KeyCream", path: "Sources/KeyCream"),
+        .testTarget(name: "KeyCreamTests", dependencies: ["KeyCream"], path: "Tests/KeyCreamTests"),
     ]
 )

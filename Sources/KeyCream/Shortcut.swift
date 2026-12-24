@@ -34,6 +34,12 @@ struct Shortcut: Codable, Equatable {
     }
 
     /** nil when the combination would get in the way of normal typing, such as a bare letter or Shift with one. */
+    init(keyCode: Int64, modifiers: UInt, characters: String) {
+        self.keyCode = keyCode
+        self.modifiers = modifiers
+        self.characters = characters
+    }
+
     init?(event: NSEvent) {
         let flags = event.modifierFlags.intersection(Self.relevantModifiers)
         let keyCode = Int64(event.keyCode)

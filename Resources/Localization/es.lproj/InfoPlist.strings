@@ -1,1 +1,1 @@
-"NSInputMonitoringUsageDescription" = "KeyCream escucha los eventos del teclado para reproducir un sonido al pulsar una tecla. Lo que escribes no se guarda ni se envía.";
+"NSInputMonitoringUsageDescription" = "KeyCream detecta pulsaciones de teclas y clics del ratón para reproducir sonidos de teclado mecánico. Nunca se registran ni se envían las teclas que pulsas.";

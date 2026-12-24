@@ -1,96 +1,170 @@
 import AppKit
+import CoreGraphics
+import Foundation
 
-/** Listen-only event tap that reports physical key presses. Needs Input Monitoring permission. */
+struct RawKeyEvent: Sendable {
+    let keyCode: Int64
+    let isDown: Bool
+    let isRepeat: Bool
+    let flags: CGEventFlags
+}
+
+/** Listen-only event tap on its own thread so menu/UI work never delays key sounds.
+ *  Reports key press/release, mouse down/up, and accurate modifier transitions. */
 final class KeyboardMonitor {
-    /** Key code and the modifiers held with it. Flags are nil for media keys, which can't be part of a shortcut. */
-    var onKeyDown: ((Int64, CGEventFlags?) -> Void)?
+    struct Callbacks: Sendable {
+        var onKey: @Sendable (RawKeyEvent) -> Void
+        var onMouse: @Sendable (_ button: Int, _ isDown: Bool) -> Void
+    }
 
+    private var callbacks: Callbacks?
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
-
-    /** Device-specific modifier bits, so left and right Shift/Cmd/etc. are told apart. */
-    private static let modifierMasks: [Int64: UInt64] = [
-        59: 0x0000_0001, 62: 0x0000_2000, // control
-        56: 0x0000_0002, 60: 0x0000_0004, // shift
-        55: 0x0000_0008, 54: 0x0000_0010, // command
-        58: 0x0000_0020, 61: 0x0000_0040, // option
-        63: 0x0080_0000, // fn / globe
-    ]
-    private static let capsLockKeyCode: Int64 = 57
-
-    /** NX key types of the top-row media keys, mapped to the F key in the same spot so both share a sound. */
-    private static let mediaKeyPositions: [Int: Int64] = [
-        3: 122, 2: 120, // brightness down/up: F1, F2
-        22: 96, 21: 97, // keyboard light down/up on Intel MacBooks: F5, F6
-        20: 98, 18: 98, // rewind, previous: F7
-        16: 100, // play: F8
-        19: 101, 17: 101, // fast forward, next: F9
-        7: 109, 1: 103, 0: 111, // mute, volume down/up: F10, F11, F12
-    ]
+    private var thread: Thread?
+    private var workerRunLoop: CFRunLoop?
+    private let lock = NSLock()
+    private var enabledFlags: CGEventMask = 0
 
     static var hasPermission: Bool { CGPreflightListenEventAccess() }
 
     @discardableResult
     static func requestPermission() -> Bool { CGRequestListenEventAccess() }
 
-    var isRunning: Bool { tap != nil }
+    var isRunning: Bool { lock.lock(); defer { lock.unlock() }; return tap != nil }
+    var isHealthy: Bool { lock.lock(); defer { lock.unlock() }; return tap.map { CGEvent.tapIsEnabled(tap: $0) } ?? false }
 
-    /** False once macOS has turned the tap off for good, for example after Input Monitoring was revoked. */
-    var isHealthy: Bool { tap.map { CGEvent.tapIsEnabled(tap: $0) } ?? false }
+    /** Starts listening with keyboard (always), mouse (optional) and keeps modifiers tracked. */
+    @discardableResult
+    func start(mouseEnabled: Bool, callbacks: Callbacks) -> Bool {
+        stop()
+        self.callbacks = callbacks
 
-    func start() -> Bool {
-        guard tap == nil else { return true }
-        let mask = CGEventMask(1 << CGEventType.keyDown.rawValue) | CGEventMask(1 << CGEventType.flagsChanged.rawValue)
+        var mask: CGEventMask = CGEventMask(1 << CGEventType.keyDown.rawValue)
+            | CGEventMask(1 << CGEventType.keyUp.rawValue)
+            | CGEventMask(1 << CGEventType.flagsChanged.rawValue)
             | CGEventMask(1 << NSEvent.EventType.systemDefined.rawValue)
-        guard let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .headInsertEventTap,
-            options: .listenOnly,
-            eventsOfInterest: mask,
-            callback: { _, type, event, userInfo in
-                if let userInfo {
-                    Unmanaged<KeyboardMonitor>.fromOpaque(userInfo).takeUnretainedValue().handle(type: type, event: event)
-                }
-                return Unmanaged.passUnretained(event)
-            },
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else {
-            return false
+        if mouseEnabled {
+            mask |= CGEventMask(1 << CGEventType.leftMouseDown.rawValue)
+            mask |= CGEventMask(1 << CGEventType.leftMouseUp.rawValue)
+            mask |= CGEventMask(1 << CGEventType.rightMouseDown.rawValue)
+            mask |= CGEventMask(1 << CGEventType.rightMouseUp.rawValue)
+            mask |= CGEventMask(1 << CGEventType.otherMouseDown.rawValue)
+            mask |= CGEventMask(1 << CGEventType.otherMouseUp.rawValue)
         }
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
-        self.tap = tap
-        runLoopSource = source
-        return true
+
+        let sem = DispatchSemaphore(value: 0)
+        var created: CFMachPort?
+        let worker = Thread { [weak self] in
+            guard let self else { sem.signal(); return }
+            let t = CGEvent.tapCreate(
+                tap: .cgSessionEventTap,
+                place: .headInsertEventTap,
+                options: .listenOnly,
+                eventsOfInterest: mask,
+                callback: KeyboardMonitor.tapCallback,
+                userInfo: Unmanaged.passUnretained(self).toOpaque()
+            )
+            guard let t else { sem.signal(); return }
+            let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, t, 0)
+            let rl = CFRunLoopGetCurrent()
+            self.lock.lock()
+            self.tap = t
+            self.runLoopSource = source
+            self.workerRunLoop = rl
+            self.enabledFlags = mask
+            self.lock.unlock()
+
+            CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
+            CGEvent.tapEnable(tap: t, enable: true)
+            sem.signal()
+            CFRunLoopRun()
+        }
+        worker.name = "com.lei1024.keycream.eventtap"
+        worker.qualityOfService = .userInteractive
+        thread = worker
+        worker.start()
+        sem.wait()
+
+        lock.lock()
+        created = tap
+        lock.unlock()
+        return created != nil
     }
 
     func stop() {
-        guard let tap else { return }
-        CGEvent.tapEnable(tap: tap, enable: false)
-        if let runLoopSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
-        }
-        CFMachPortInvalidate(tap)
-        self.tap = nil
+        lock.lock()
+        let currentTap = tap
+        let loop = workerRunLoop
+        tap = nil
         runLoopSource = nil
+        workerRunLoop = nil
+        lock.unlock()
+
+        if let currentTap {
+            CGEvent.tapEnable(tap: currentTap, enable: false)
+            CFMachPortInvalidate(currentTap)
+        }
+        if let loop {
+            CFRunLoopPerformBlock(loop, CFRunLoopMode.defaultMode.rawValue as CFString) {
+                CFRunLoopStop(loop)
+            }
+            CFRunLoopWakeUp(loop)
+        }
+        thread = nil
+        callbacks = nil
     }
+
+    private static let tapCallback: CGEventTapCallBack = { _, type, event, userInfo in
+        if let userInfo {
+            let monitor = Unmanaged<KeyboardMonitor>.fromOpaque(userInfo).takeUnretainedValue()
+            monitor.handle(type: type, event: event)
+        }
+        return Unmanaged.passUnretained(event)
+    }
+
+    private static let modifierKeyCodes: Set<Int64> = [54, 55, 56, 60, 58, 61, 59, 62, 63, 57]
+    private static let capsLockKeyCode: Int64 = 57
+
+    private static let mediaKeyPositions: [Int: Int64] = [
+        3: 122, 2: 120, 22: 96, 21: 97, 20: 98, 18: 98, 16: 100, 19: 101, 17: 101, 7: 109, 1: 103, 0: 111,
+    ]
 
     private func handle(type: CGEventType, event: CGEvent) {
         switch type {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
-            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            lock.lock()
+            let t = tap
+            lock.unlock()
+            if let t { CGEvent.tapEnable(tap: t, enable: true) }
+
         case .keyDown:
-            if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 { return }
-            onKeyDown?(event.getIntegerValueField(.keyboardEventKeycode), event.flags)
+            let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
+            let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+            callbacks?.onKey(RawKeyEvent(keyCode: keyCode, isDown: true, isRepeat: isRepeat, flags: event.flags))
+
+        case .keyUp:
+            let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
+            callbacks?.onKey(RawKeyEvent(keyCode: keyCode, isDown: false, isRepeat: false, flags: event.flags))
+
         case .flagsChanged:
             let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
+            guard Self.modifierKeyCodes.contains(keyCode) else { return }
+            // Caps Lock sends a single flagsChanged on press AND on release; only the LED turning on is the press.
+            let isDown: Bool
             if keyCode == Self.capsLockKeyCode {
-                // Caps Lock sends one event per press, toggling on and off.
-                onKeyDown?(keyCode, event.flags)
-            } else if let mask = Self.modifierMasks[keyCode], event.flags.rawValue & mask != 0 {
-                onKeyDown?(keyCode, event.flags)
+                isDown = event.flags.contains(.maskAlphaShift)
+            } else {
+                isDown = KeyMapper.isModifierDown(keyCode: keyCode, flags: event.flags)
             }
+            callbacks?.onKey(RawKeyEvent(keyCode: keyCode, isDown: isDown, isRepeat: false, flags: event.flags))
+
+        case .leftMouseDown: callbacks?.onMouse(0, true)
+        case .leftMouseUp: callbacks?.onMouse(0, false)
+        case .rightMouseDown: callbacks?.onMouse(1, true)
+        case .rightMouseUp: callbacks?.onMouse(1, false)
+        case .otherMouseDown: callbacks?.onMouse(Int(event.getIntegerValueField(.mouseEventButtonNumber)), true)
+        case .otherMouseUp: callbacks?.onMouse(Int(event.getIntegerValueField(.mouseEventButtonNumber)), false)
+
         default:
             if UInt(type.rawValue) == NSEvent.EventType.systemDefined.rawValue {
                 handleMediaKey(event)
@@ -98,13 +172,18 @@ final class KeyboardMonitor {
         }
     }
 
-    /** Subtype 8 marks media and brightness keys, whose type and press state are packed into data1. */
     private func handleMediaKey(_ cgEvent: CGEvent) {
         guard let event = NSEvent(cgEvent: cgEvent), event.subtype.rawValue == 8 else { return }
         let data = event.data1
         let isDown = (data & 0xFF00) >> 8 == 0x0A
         let isRepeat = data & 0x1 != 0
-        guard isDown, !isRepeat, let keyCode = Self.mediaKeyPositions[(data & 0xFFFF_0000) >> 16] else { return }
-        onKeyDown?(keyCode, nil)
+        guard let keyCode = Self.mediaKeyPositions[(data & 0xFFFF_0000) >> 16], !isRepeat else { return }
+        // Media keys report press and release packed in data1: emit matching down/up pair.
+        callbacks?.onKey(RawKeyEvent(keyCode: keyCode, isDown: isDown, isRepeat: false, flags: []))
+        if isDown {
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.08) { [weak self] in
+                self?.callbacks?.onKey(RawKeyEvent(keyCode: keyCode, isDown: false, isRepeat: false, flags: []))
+            }
+        }
     }
 }

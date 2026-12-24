@@ -25,7 +25,7 @@ final class Updater {
         case badResponse, notReplaceable, noDownload, digestMismatch, unzipFailed, wrongBundle, invalidSignature
     }
 
-    private static let latestReleaseURL = URL(string: "https://api.github.com/repos/halitsever/keycream/releases/latest")!
+    private static let latestReleaseURL = URL(string: "https://api.github.com/repos/lei1024/keycream/releases/latest")!
 
     private(set) var state = State.idle {
         didSet { onStateChange?() }

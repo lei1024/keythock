@@ -1,1 +1,1 @@
-"NSInputMonitoringUsageDescription" = "KeyCreamはキーを押したときに音を鳴らすため、キーボードイベントを監視します。入力した内容が保存・送信されることはありません。";
+"NSInputMonitoringUsageDescription" = "KeyCream はメカニカルキーボードのサウンドを再生するため、キーとマウスの入力を監視します。入力内容が記録・送信されることはありません。";

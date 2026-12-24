@@ -1,0 +1,341 @@
+import AppKit
+import CoreAudio
+import CoreMediaIO
+import Foundation
+
+/** Decides whether key sounds should duck (quiet down) or mute based on real activity rather than open apps.
+ *  Trigger logic inspired by Kliq (microphone, camera, now-playing) with per-process audio output detection
+ *  so browser videos and local music players also count while notification pings do not. */
+@MainActor
+final class SmartQuietManager {
+    enum Trigger: String, CaseIterable {
+        case microphone, camera, media
+
+        var reasonKey: String {
+            switch self {
+            case .microphone: return "quiet_reason_microphone"
+            case .camera: return "quiet_reason_camera"
+            case .media: return "quiet_reason_media"
+            }
+        }
+    }
+
+    var onChange: (() -> Void)?
+
+    private(set) var active: Set<Trigger> = []
+    private var enabled: Set<Trigger> = []
+    private var ignored = false
+
+    /** True when key sounds are currently ducking. */
+    var isQuiet: Bool { !ignored && !active.isEmpty }
+    var isIgnoringActiveTriggers: Bool { ignored && !active.isEmpty }
+
+    /** Human-readable list of reasons in the current UI language, for menus/settings. */
+    var reasonTexts: [String] {
+        Trigger.allCases.filter { active.contains($0) }.map { Localization.string($0.reasonKey) }
+    }
+
+    private let microphone = ProcessAudioMonitor(kind: .input)
+    private let mediaOutput = ProcessAudioMonitor(kind: .output)
+    private var cameraTimer: Timer?
+    private var musicPlayingIDs: Set<String> = []
+    private var mediaSustained = false
+    private var mediaStartDate: Date?
+    private var observers: [NSObjectProtocol] = []
+
+    private static let notificationPlayers: [(bundleID: String, notification: Notification.Name)] = [
+        ("com.apple.Music", Notification.Name("com.apple.Music.playerInfo")),
+        ("com.spotify.client", Notification.Name("com.spotify.client.PlaybackStateChanged")),
+    ]
+
+    init() {
+        microphone.onChange = { [weak self] value in
+            Task { @MainActor in self?.set(.microphone, value) }
+        }
+        mediaOutput.onChange = { [weak self] value in
+            Task { @MainActor in self?.evaluateMediaOutput(running: value) }
+        }
+    }
+
+    func configure(microphoneEnabled: Bool, cameraEnabled: Bool, mediaEnabled: Bool) {
+        let next: Set<Trigger> = [
+            microphoneEnabled ? .microphone : nil,
+            cameraEnabled ? .camera : nil,
+            mediaEnabled ? .media : nil,
+        ].compactMap { $0 }.reduce(into: Set<Trigger>()) { $0.insert($1) }
+
+        guard next != enabled else { return }
+        enabled = next
+        if !enabled.contains(.microphone) { microphone.stop() } else { microphone.start() }
+        if !enabled.contains(.media) {
+            mediaOutput.stop()
+            stopObservingPlayers()
+            mediaSustained = false
+            mediaStartDate = nil
+            musicPlayingIDs.removeAll()
+        } else {
+            mediaOutput.start()
+            startObservingPlayers()
+        }
+        updateCameraObservation()
+        recompute()
+    }
+
+    /** Temporarily ignores current quiet triggers until they all clear (e.g. keep typing loudly during a call). */
+    func ignoreCurrent() {
+        guard isQuiet else { return }
+        ignored = true
+        recompute()
+    }
+
+    private func set(_ trigger: Trigger, _ on: Bool) {
+        if on { active.insert(trigger) } else { active.remove(trigger) }
+        recompute()
+    }
+
+    private func recompute() {
+        if active.isEmpty { ignored = false }
+        onChange?()
+    }
+
+    // MARK: - Media output detection
+
+    private func startObservingPlayers() {
+        stopObservingPlayers()
+        let center = DistributedNotificationCenter.default()
+        for player in Self.notificationPlayers {
+            observers.append(center.addObserver(forName: player.notification, object: nil, queue: .main) { [weak self] note in
+                MainActor.assumeIsolated {
+                    guard let self, let state = note.userInfo?["Player State"] as? String else { return }
+                    if state == "Playing" { self.musicPlayingIDs.insert(player.bundleID) }
+                    else { self.musicPlayingIDs.remove(player.bundleID) }
+                    self.recomputeMedia()
+                }
+            })
+        }
+        observers.append(NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            MainActor.assumeIsolated {
+                guard let self,
+                      let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                      let bundleID = app.bundleIdentifier else { return }
+                self.musicPlayingIDs.remove(bundleID)
+                self.recomputeMedia()
+            }
+        })
+    }
+
+    private func stopObservingPlayers() {
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+        observers.removeAll()
+    }
+
+    private func evaluateMediaOutput(running: Bool) {
+        if running {
+            if mediaStartDate == nil {
+                mediaStartDate = Date()
+                // Re-evaluate once past the 2s threshold even if no further property changes fire.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.1) { [weak self] in
+                    self?.recomputeMedia()
+                }
+            }
+        } else {
+            mediaStartDate = nil
+            mediaSustained = false
+        }
+        recomputeMedia()
+    }
+
+    private func recomputeMedia() {
+        // Notification pings are < 2s: only treat non-player audio output as media if it persists 2 seconds.
+        var sustained = mediaSustained
+        if let started = mediaStartDate, Date().timeIntervalSince(started) >= 2 {
+            sustained = true
+        }
+        let isMedia = !musicPlayingIDs.isEmpty || sustained
+        set(.media, isMedia)
+    }
+
+    // MARK: - Camera activity (CoreMediaIO)
+
+    private func updateCameraObservation() {
+        if enabled.contains(.camera) {
+            if cameraTimer == nil {
+                let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
+                    Task { @MainActor in self?.pollCamera() }
+                }
+                RunLoop.main.add(timer, forMode: .common)
+                cameraTimer = timer
+            }
+            pollCamera()
+        } else {
+            cameraTimer?.invalidate()
+            cameraTimer = nil
+            set(.camera, false)
+        }
+    }
+
+    private func pollCamera() {
+        guard enabled.contains(.camera) else { return }
+        let isRunning = Self.anyCameraRunning()
+        set(.camera, isRunning)
+    }
+
+    nonisolated private static func anyCameraRunning() -> Bool {
+        var address = CMIOObjectPropertyAddress(
+            mSelector: CMIOObjectPropertySelector(kCMIOHardwarePropertyDevices),
+            mScope: CMIOObjectPropertyScope(kCMIOObjectPropertyScopeGlobal),
+            mElement: CMIOObjectPropertyElement(kCMIOObjectPropertyElementMain)
+        )
+        var size: UInt32 = 0
+        let system = CMIOObjectID(kCMIOObjectSystemObject)
+        guard CMIOObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr, size > 0 else { return false }
+        var devices = [CMIOObjectID](repeating: 0, count: Int(size) / MemoryLayout<CMIOObjectID>.size)
+        var used: UInt32 = 0
+        guard CMIOObjectGetPropertyData(system, &address, 0, nil, size, &used, &devices) == noErr else { return false }
+
+        var runningAddress = CMIOObjectPropertyAddress(
+            mSelector: CMIOObjectPropertySelector(kCMIODevicePropertyDeviceIsRunningSomewhere),
+            mScope: CMIOObjectPropertyScope(kCMIOObjectPropertyScopeGlobal),
+            mElement: CMIOObjectPropertyElement(kCMIOObjectPropertyElementMain)
+        )
+        for device in devices {
+            var running: UInt32 = 0
+            var used: UInt32 = 0
+            let runningSize = UInt32(MemoryLayout<UInt32>.size)
+            if CMIOObjectGetPropertyData(device, &runningAddress, 0, nil, runningSize, &used, &running) == noErr, running != 0 {
+                return true
+            }
+        }
+        return false
+    }
+}
+
+/** Monitors whether any process other than this app is actively running audio input or output.
+ *  Uses macOS CoreAudio process objects (kAudioHardwarePropertyProcessObjectList). */
+final class ProcessAudioMonitor {
+    enum Kind { case input, output }
+
+    var onChange: ((Bool) -> Void)?
+    private(set) var isActive = false
+
+    private let kind: Kind
+    private let queue = DispatchQueue(label: "com.lei1024.keycream.processaudio")
+    private var running = false
+    private var timer: DispatchSourceTimer?
+    private var systemListener: AudioObjectPropertyListenerBlock?
+    private var processListeners: [AudioObjectID: AudioObjectPropertyListenerBlock] = [:]
+    private var mediaPollTimer: Timer?
+
+    private lazy var listAddress = AudioObjectPropertyAddress(
+        mSelector: kAudioHardwarePropertyProcessObjectList,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain
+    )
+    private lazy var selector: AudioObjectPropertySelector = kind == .input
+        ? kAudioProcessPropertyIsRunningInput : kAudioProcessPropertyIsRunningOutput
+    private lazy var address = AudioObjectPropertyAddress(
+        mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain
+    )
+
+    init(kind: Kind) {
+        self.kind = kind
+    }
+
+    func start() {
+        queue.async { [self] in
+            guard !running else { return }
+            running = true
+            let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+                self?.refreshListeners()
+                self?.evaluate()
+            }
+            systemListener = block
+            AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &listAddress, queue, block)
+            refreshListeners()
+            // Poll fallback: process output flags can change without a property-list change.
+            let source = DispatchSource.makeTimerSource(queue: queue)
+            source.schedule(deadline: .now() + 1, repeating: 1, leeway: .milliseconds(200))
+            source.setEventHandler { [weak self] in self?.evaluate() }
+            source.resume()
+            timer = source
+            evaluate()
+        }
+    }
+
+    func stop() {
+        queue.async { [self] in
+            guard running else { return }
+            running = false
+            timer?.cancel()
+            timer = nil
+            if let systemListener {
+                AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &listAddress, queue, systemListener)
+            }
+            systemListener = nil
+            for (id, block) in processListeners {
+                AudioObjectRemovePropertyListenerBlock(id, &address, queue, block)
+            }
+            processListeners.removeAll()
+            update(false)
+        }
+    }
+
+    private func refreshListeners() {
+        let current = Set(Self.processObjects())
+        for (id, block) in processListeners where !current.contains(id) {
+            AudioObjectRemovePropertyListenerBlock(id, &address, queue, block)
+            processListeners[id] = nil
+        }
+        for id in current where processListeners[id] == nil {
+            let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.evaluate() }
+            if AudioObjectAddPropertyListenerBlock(id, &address, queue, block) == noErr {
+                processListeners[id] = block
+            }
+        }
+    }
+
+    private func evaluate() {
+        update(isAnyOtherProcessRunning())
+    }
+
+    private func isAnyOtherProcessRunning() -> Bool {
+        let me = getpid()
+        for object in Self.processObjects() {
+            if let pid = Self.uint32Property(kAudioProcessPropertyPID, of: object).map(pid_t.init), pid == me { continue }
+            if Self.uint32Property(selector, of: object) == 1 { return true }
+        }
+        return false
+    }
+
+    private func update(_ value: Bool) {
+        guard value != isActive else { return }
+        isActive = value
+        onChange?(value)
+    }
+
+    static func processObjects() -> [AudioObjectID] {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyProcessObjectList,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr, size > 0 else { return [] }
+        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &ids) == noErr else { return [] }
+        return ids
+    }
+
+    private static func uint32Property(_ selector: AudioObjectPropertySelector, of object: AudioObjectID) -> UInt32? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain
+        )
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr else { return nil }
+        return value
+    }
+}

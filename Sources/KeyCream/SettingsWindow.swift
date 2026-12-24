@@ -20,6 +20,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         let window = self.window ?? makeWindow(app)
         self.window = window
         app.refreshLaunchAtLoginStatus()
+        app.refreshOtherSoundApps()
         // A menu bar app is never frontmost by itself, so the window would open behind other windows.
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
@@ -116,6 +117,20 @@ private struct GeneralSettings: View {
                 Toggle(L("menu_bar_dim_icon"), isOn: $preferences.dimsMenuBarIcon)
             }
 
+            if !app.detectedOtherSoundApps.isEmpty {
+                Section {
+                    HStack {
+                        Text(String(format: L("other_sound_apps_running"), app.detectedOtherSoundApps.joined(separator: ", ")))
+                        Spacer()
+                        Button(String(format: L("pause_other_sound_apps"), app.detectedOtherSoundApps.joined(separator: ", "))) {
+                            app.quitOtherSoundApps()
+                        }
+                    }
+                } footer: {
+                    Footnote(L("other_sound_apps_hint"))
+                }
+            }
+
             Section {
                 Picker(L("appearance"), selection: $preferences.appearance) {
                     ForEach(Preferences.Appearance.allCases, id: \.self) { appearance in
@@ -133,7 +148,7 @@ private struct GeneralSettings: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: pageWidth, height: 500)
+        .frame(width: pageWidth, height: 560)
     }
 }
 
@@ -219,70 +234,121 @@ private struct SoundSettings: View {
     @Bindable var preferences: Preferences
 
     var body: some View {
-        Form {
-            Section {
-                PackPicker(app: app, preferences: preferences)
-            } header: {
-                Text(L("sound_pack"))
-            } footer: {
-                Footnote(L("sound_pack_hint"))
-            }
+        ScrollView {
+            Form {
+                Section {
+                    PackPicker(app: app, preferences: preferences)
+                    HStack {
+                        Button(L("import_sound_pack")) { app.openFileImporter() }
+                        Button(L("open_sound_packs_folder")) { app.openSoundPacksFolder() }
+                        Spacer()
+                        Button(L("refresh_sound_packs")) { app.reloadPacks() }
+                    }
+                } header: {
+                    Text(L("sound_pack"))
+                } footer: {
+                    Footnote(app.importLastResultError ?? L("sound_pack_hint_extended"))
+                }
 
-            Section {
-                HStack(spacing: 10) {
-                    Image(systemName: "speaker.fill").foregroundStyle(.secondary)
-                    Slider(value: volume, in: 0...1) { editing in
-                        if !editing { app.playPreview() }
-                    }
-                    .labelsHidden()
-                    .accessibilityLabel(L("volume"))
-                    Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
-                    Text(preferences.volume.formatted(.percent.precision(.fractionLength(0)).locale(Localization.locale)))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .frame(width: 42, alignment: .trailing)
-                }
-                Picker(L("volume"), selection: volumePreset) {
-                    ForEach(Preferences.volumeLevels.indices, id: \.self) { index in
-                        Text(L(Preferences.volumeLevels[index].titleKey)).tag(Optional(index))
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                Picker(L("output_device"), selection: outputDeviceUID) {
-                    Text(L("output_device_system")).tag(String?.none)
-                    Divider()
-                    ForEach(app.outputDevices) { device in
-                        Text(device.name).tag(Optional(device.uid))
-                    }
-                    if let name = preferences.outputDeviceName, app.chosenOutputDevice == nil {
-                        Text(String(format: L("output_device_disconnected"), name)).tag(preferences.outputDeviceUID)
+                Section(L("feel_section")) {
+                    Toggle(L("play_key_release"), isOn: $preferences.playKeyRelease)
+                    Toggle(L("vary_pitch"), isOn: $preferences.varyPitch)
+                    Toggle(L("stereo_panning"), isOn: $preferences.stereoPanning)
+                    Toggle(L("play_mouse_sounds"), isOn: $preferences.playMouseSounds)
+                    Toggle(L("ding_on_return"), isOn: $preferences.dingOnReturn)
+                    HStack(spacing: 10) {
+                        Text(L("tone_pitch"))
+                        Slider(value: Binding(
+                            get: { Double(preferences.tonePitch) },
+                            set: { preferences.tonePitch = Float($0) }
+                        ), in: -1...1) { editing in
+                            if !editing { app.playPreview() }
+                        }
+                        Text(preferences.tonePitch >= 0 ? String(format: "+%.1f", preferences.tonePitch * 3) : String(format: "%.1f", preferences.tonePitch * 3))
+                            .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                            .frame(width: 42, alignment: .trailing)
                     }
                 }
-                Toggle(isOn: $preferences.backgroundMode) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        RowLabel(L("background_mode"), detail: L("background_mode_hint"))
-                        if !app.backgroundAppNames.isEmpty {
-                            let names = app.backgroundAppNames.formatted(.list(type: .and).locale(Localization.locale))
-                            Label(String(format: L("background_mode_active"), names), systemImage: "speaker.wave.1.fill")
-                                .font(.caption)
-                                .foregroundStyle(.tint)
+
+                Section {
+                    HStack(spacing: 10) {
+                        Image(systemName: "speaker.fill").foregroundStyle(.secondary)
+                        Slider(value: volume, in: 0...1) { editing in
+                            if !editing { app.playPreview() }
+                        }
+                        .labelsHidden()
+                        .accessibilityLabel(L("volume"))
+                        Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
+                        Text(preferences.volume.formatted(.percent.precision(.fractionLength(0)).locale(Localization.locale)))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                            .frame(width: 42, alignment: .trailing)
+                    }
+                    Picker(L("volume"), selection: volumePreset) {
+                        ForEach(Preferences.volumeLevels.indices, id: \.self) { index in
+                            Text(L(Preferences.volumeLevels[index].titleKey)).tag(Optional(index))
                         }
                     }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    Picker(L("output_device"), selection: outputDeviceUID) {
+                        Text(L("output_device_system")).tag(String?.none)
+                        Divider()
+                        ForEach(app.outputDevices) { device in
+                            Text(device.name).tag(Optional(device.uid))
+                        }
+                        if let name = preferences.outputDeviceName, app.chosenOutputDevice == nil {
+                            Text(String(format: L("output_device_disconnected"), name)).tag(preferences.outputDeviceUID)
+                        }
+                    }
+                } header: {
+                    Text(L("volume"))
                 }
-            } header: {
-                Text(L("volume"))
+
+                Section {
+                    Toggle(L("background_mode"), isOn: $preferences.backgroundMode)
+                    if preferences.backgroundMode {
+                        Group {
+                            Toggle(L("quiet_microphone"), isOn: $preferences.quietMicrophone)
+                            Toggle(L("quiet_camera"), isOn: $preferences.quietCamera)
+                            Toggle(L("quiet_media"), isOn: $preferences.quietMedia)
+                        }
+                        .padding(.leading, 16)
+                        HStack(spacing: 10) {
+                            Text(L("quiet_volume_level"))
+                            Slider(value: Binding(
+                                get: { Double(preferences.backgroundVolume) },
+                                set: { preferences.backgroundVolume = Float($0) }
+                            ), in: 0...1)
+                            Text(preferences.backgroundVolume <= 0.005 ? L("quiet_silent") : preferences.backgroundVolume.formatted(.percent.precision(.fractionLength(0)).locale(Localization.locale)))
+                                .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                                .frame(width: 48, alignment: .trailing)
+                        }
+                        .padding(.leading, 16)
+                        if !app.quietReasonTexts.isEmpty {
+                            HStack {
+                                Label(app.quietReasonTexts.formatted(.list(type: .and).locale(Localization.locale)), systemImage: "speaker.wave.1.fill")
+                                    .font(.caption).foregroundStyle(.tint)
+                                Spacer()
+                                Button(L("quiet_ignore_now")) { app.ignoreQuietForNow() }
+                            }
+                        }
+                    }
+                } header: {
+                    Text(L("quiet_section"))
+                } footer: {
+                    Footnote(L("background_mode_hint_smart"))
+                }
             }
+            .formStyle(.grouped)
         }
-        .formStyle(.grouped)
-        .frame(width: pageWidth, height: 590)
+        .frame(width: pageWidth, height: 680)
     }
 
     private var volume: Binding<Double> {
         Binding(get: { Double(preferences.volume) }, set: { preferences.volume = Float($0) })
     }
 
-    /** nil while the slider sits between presets, so no segment looks chosen. */
     private var volumePreset: Binding<Int?> {
         Binding(get: {
             Preferences.volumeLevels.firstIndex { abs($0.value - preferences.volume) < 0.01 }
@@ -293,7 +359,6 @@ private struct SoundSettings: View {
         })
     }
 
-    /** Choosing the unplugged device's own entry keeps it chosen. */
     private var outputDeviceUID: Binding<String?> {
         Binding(get: { preferences.outputDeviceUID }, set: { uid in
             guard uid != preferences.outputDeviceUID else { return }
@@ -302,7 +367,6 @@ private struct SoundSettings: View {
     }
 }
 
-/** Packs as switch cards, one row per feel, so similar sounds sit together. */
 private struct PackPicker: View {
     let app: AppController
     @Bindable var preferences: Preferences
@@ -330,15 +394,20 @@ private struct PackPicker: View {
         .padding(.vertical, 4)
     }
 
-    /** A pack KeyCream doesn't ship has no feel, so it goes last without a heading. */
     private var groups: [(title: String, packs: [SoundPack])] {
-        var groups = SoundPack.Feel.allCases.compactMap { feel -> (title: String, packs: [SoundPack])? in
-            let packs = app.packs.filter { $0.look?.feel == feel }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-            return packs.isEmpty ? nil : (L(feel.titleKey), packs)
+        var result: [(title: String, packs: [SoundPack])] = []
+        for feel in SoundPack.Feel.allCases {
+            let packs = app.packs.filter { !$0.isKeycapFolder && $0.source != .user && $0.look?.feel == feel }
+                .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            if !packs.isEmpty { result.append((L(feel.titleKey), packs)) }
         }
-        let others = app.packs.filter { $0.look == nil }
-        if !others.isEmpty { groups.append(("", others)) }
-        return groups
+        let keycap = app.packs.filter { $0.isKeycapFolder && $0.source != .user }
+            .sorted { SoundPack.keycapSetNames.firstIndex(of: $0.switchName) ?? 99 < SoundPack.keycapSetNames.firstIndex(of: $1.switchName) ?? 99 }
+        if !keycap.isEmpty { result.append((L("keycap_profile_group"), keycap)) }
+
+        let custom = app.packs.filter { $0.source == .user || $0.look == nil && !$0.isKeycapFolder }
+        if !custom.isEmpty { result.append((L("custom_pack_group"), custom)) }
+        return result
     }
 }
 
@@ -447,7 +516,7 @@ private struct AboutSettings: View {
 
             HStack(spacing: 20) {
                 Link(L("website"), destination: URL(string: "https://halitsever.github.io/keycream/")!)
-                Link(L("source_code"), destination: URL(string: "https://github.com/halitsever/keycream")!)
+                Link(L("source_code"), destination: URL(string: "https://github.com/lei1024/keycream")!)
                 Link(L("privacy"), destination: URL(string: "https://halitsever.github.io/keycream/guide/privacy")!)
             }
             .padding(.top, 24)

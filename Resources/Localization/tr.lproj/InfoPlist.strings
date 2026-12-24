@@ -1,1 +1,1 @@
-"NSInputMonitoringUsageDescription" = "KeyCream tuşa bastığınızda ses çalmak için klavye olaylarını dinler. Yazdıklarınız saklanmaz ve gönderilmez.";
+"NSInputMonitoringUsageDescription" = "KeyCream, mekanik klavye sesleri çalmak için tuşlara ve fare tıklamalarına basıldığında dinler. Yazdıklarınız asla kaydedilmez veya gönderilmez.";

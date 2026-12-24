@@ -24,7 +24,7 @@
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.halit.keycream</string>
+	<string>com.lei1024.keycream</string>
 	<key>CFBundleName</key>
 	<string>KeyCream</string>
 	<key>CFBundleDisplayName</key>
@@ -32,7 +32,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1.0</string>
+	<string>0.2.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
 	<key>LSMinimumSystemVersion</key>
@@ -40,6 +40,6 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSInputMonitoringUsageDescription</key>
-	<string>KeyCream tuşa bastığınızda ses çalmak için klavye olaylarını dinler. Yazdıklarınız saklanmaz ve gönderilmez.</string>
+	<string>KeyCream listens for key presses and mouse clicks to play mechanical keyboard sounds. Keystrokes are never recorded or sent anywhere.</string>
 </dict>
 </plist>

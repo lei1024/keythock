@@ -18,3 +18,9 @@ definitions are unchanged.
 
 Switch names (NovelKeys, Cherry MX, Everglide) are trademarks of their owners and only
 describe which switch a recording is of.
+
+## Keycap sound sets (Cherry, DSA, KAT, MT3, OEM, SA, XDA) and mouse/Return effects
+
+- Source: Kliq (`https://github.com/crafter-station/kliq`), `Resources/Sounds`
+- Sound design: Cris / Crafter Station
+- License: MIT License (Copyright (c) Crafter Station), compatible with this project's MIT license. Permission and attribution notice retained here as required by MIT.

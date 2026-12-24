@@ -1,1 +1,1 @@
-"NSInputMonitoringUsageDescription" = "KeyCream écoute les événements du clavier pour jouer un son à chaque frappe. Ce que vous tapez n’est ni enregistré ni envoyé.";
+"NSInputMonitoringUsageDescription" = "KeyCream détecte les frappes et clics de souris pour jouer des sons de clavier mécanique. Rien de ce que vous tapez n'est enregistré ni transmis.";
