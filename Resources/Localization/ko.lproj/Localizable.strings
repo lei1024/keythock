@@ -94,5 +94,13 @@
 "quiet_media" = "음악이나 동영상 재생 중일 때";
 "quiet_volume_level" = "조절 시 음량";
 "quiet_silent" = "음소거";
-"background_mode_hint_smart" = "카메라/마이크가 실제로 사용 중이거나 2초 이상 오디오 재생 시에만 줄입니다.";
+"background_mode_hint_smart" = "실제 통화, 원격 접속, 카메라 또는 미디어 재생 시에만 줄이고, 종료 후 3~5초 뒤 안전하게 복구합니다.";
 "based_on_upstream" = "원본 KeyCream";
+"quiet_call" = "통화 중 (WeChat, Zoom, FaceTime 등)";
+"quiet_remote" = "원격 제어 중 (UU Remote, ToDesk 등)";
+"quiet_reason_call" = "통화 중";
+"quiet_reason_call_with_name" = "통화 중 (%@)";
+"quiet_reason_remote" = "원격 제어 중";
+"quiet_reason_remote_with_name" = "원격 제어 (%@)";
+"call_default_name" = "통화";
+"remote_name_screen_sharing" = "화면 공유";

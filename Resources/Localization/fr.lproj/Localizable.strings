@@ -94,5 +94,13 @@
 "quiet_media" = "Pendant la musique ou la vidéo";
 "quiet_volume_level" = "Volume en mode atténué";
 "quiet_silent" = "Muet";
-"background_mode_hint_smart" = "N'atténue que lorsque le micro/la caméra est réellement actif ou qu'un son dure plus de 2 s.";
+"background_mode_hint_smart" = "Atténue uniquement pendant les appels, sessions distantes ou médias réellement actifs, avec retour progressif (3 à 5 s).";
 "based_on_upstream" = "Basé sur KeyCream";
+"quiet_call" = "Pendant un appel (WeChat, Zoom, FaceTime…)";
+"quiet_remote" = "Pendant une prise en main (UU Remote, ToDesk…)";
+"quiet_reason_call" = "En appel";
+"quiet_reason_call_with_name" = "Appel en cours (%@)";
+"quiet_reason_remote" = "Prise en main à distance";
+"quiet_reason_remote_with_name" = "Session à distance (%@)";
+"call_default_name" = "Appel";
+"remote_name_screen_sharing" = "Partage d'écran";

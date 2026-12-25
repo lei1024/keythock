@@ -304,7 +304,7 @@ final class AppController {
         case .soundBehavior: applySoundSettings(); updateMonitoring()
         case .menuBarIcon: onMenuBarIconChange?()
         case .appearance: applyAppearance()
-        case .language: onLanguageChange?(); reloadPacks()
+        case .language: onLanguageChange?(); reloadPacks(); applyVolume()
         case .checksForUpdates, .handleOtherApps: break
         }
     }
@@ -324,7 +324,9 @@ final class AppController {
         quiet.configure(
             microphoneEnabled: on && preferences.quietMicrophone,
             cameraEnabled: on && preferences.quietCamera,
-            mediaEnabled: on && preferences.quietMedia
+            mediaEnabled: on && preferences.quietMedia,
+            callEnabled: on && preferences.quietCall,
+            remoteEnabled: on && preferences.quietRemote
         )
         quietReasonTexts = preferences.backgroundMode ? quiet.reasonTexts : []
         quietIgnored = false

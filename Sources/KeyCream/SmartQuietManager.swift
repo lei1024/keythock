@@ -9,11 +9,13 @@ import Foundation
 @MainActor
 final class SmartQuietManager {
     enum Trigger: String, CaseIterable {
-        case microphone, camera, media
+        case microphone, call, remote, camera, media
 
         var reasonKey: String {
             switch self {
             case .microphone: return "quiet_reason_microphone"
+            case .call: return "quiet_reason_call"
+            case .remote: return "quiet_reason_remote"
             case .camera: return "quiet_reason_camera"
             case .media: return "quiet_reason_media"
             }
@@ -22,9 +24,14 @@ final class SmartQuietManager {
 
     var onChange: (() -> Void)?
 
+    /** Externally visible active triggers (includes release grace-period hold so volume never flaps). */
     private(set) var active: Set<Trigger> = []
+    private var rawActive: Set<Trigger> = []
+    private var releaseTimers: [Trigger: Timer] = [:]
     private var enabled: Set<Trigger> = []
     private var ignored = false
+    private var callAppName: String?
+    private var remoteAppName: String?
 
     /** True when key sounds are currently ducking. */
     var isQuiet: Bool { !ignored && !active.isEmpty }
@@ -32,11 +39,32 @@ final class SmartQuietManager {
 
     /** Human-readable list of reasons in the current UI language, for menus/settings. */
     var reasonTexts: [String] {
-        Trigger.allCases.filter { active.contains($0) }.map { Localization.string($0.reasonKey) }
+        var texts: [String] = []
+        for trigger in Trigger.allCases where active.contains(trigger) {
+            switch trigger {
+            case .call:
+                if let name = callAppName, !name.isEmpty {
+                    texts.append(String(format: Localization.string("quiet_reason_call_with_name"), name))
+                } else {
+                    texts.append(Localization.string(trigger.reasonKey))
+                }
+            case .remote:
+                if let name = remoteAppName, !name.isEmpty {
+                    texts.append(String(format: Localization.string("quiet_reason_remote_with_name"), name))
+                } else {
+                    texts.append(Localization.string(trigger.reasonKey))
+                }
+            default:
+                texts.append(Localization.string(trigger.reasonKey))
+            }
+        }
+        return texts
     }
 
     private let microphone = ProcessAudioMonitor(kind: .input)
     private let mediaOutput = ProcessAudioMonitor(kind: .output)
+    private let callDetector = CallDetector()
+    private let remoteDetector = RemoteSessionDetector()
     private var cameraTimer: Timer?
     private var musicPlayingIDs: Set<String> = []
     private var mediaSustained = false
@@ -55,42 +83,109 @@ final class SmartQuietManager {
         mediaOutput.onChange = { [weak self] value in
             Task { @MainActor in self?.evaluateMediaOutput(running: value) }
         }
+        callDetector.onChange = { [weak self] active, appName in
+            self?.callAppName = appName
+            self?.set(.call, active)
+        }
+        remoteDetector.onChange = { [weak self] active, appName in
+            self?.remoteAppName = appName
+            self?.set(.remote, active)
+        }
     }
 
-    func configure(microphoneEnabled: Bool, cameraEnabled: Bool, mediaEnabled: Bool) {
+    func configure(microphoneEnabled: Bool, cameraEnabled: Bool, mediaEnabled: Bool, callEnabled: Bool = true, remoteEnabled: Bool = true) {
         let next: Set<Trigger> = [
             microphoneEnabled ? .microphone : nil,
             cameraEnabled ? .camera : nil,
             mediaEnabled ? .media : nil,
+            callEnabled ? .call : nil,
+            remoteEnabled ? .remote : nil,
         ].compactMap { $0 }.reduce(into: Set<Trigger>()) { $0.insert($1) }
 
         guard next != enabled else { return }
+        let previous = enabled
         enabled = next
-        if !enabled.contains(.microphone) { microphone.stop() } else { microphone.start() }
+
+        // General microphone monitor ignores call apps when the dedicated Call trigger is on,
+        // so a WeChat call reports just "通话中（WeChat）" instead of two overlapping reasons.
+        microphone.excludeCallApps = callEnabled
+        // Media output monitor never counts call audio as music/media (Call trigger owns that).
+        mediaOutput.excludeCallApps = true
+
+        if enabled.contains(.microphone) { microphone.start() } else { microphone.stop() }
         if !enabled.contains(.media) {
             mediaOutput.stop()
             stopObservingPlayers()
             mediaSustained = false
             mediaStartDate = nil
             musicPlayingIDs.removeAll()
+            clearTrigger(.media)
         } else {
             mediaOutput.start()
             startObservingPlayers()
         }
+        if enabled.contains(.call) { callDetector.start() } else { callDetector.stop(); clearTrigger(.call) }
+        if enabled.contains(.remote) { remoteDetector.start() } else { remoteDetector.stop(); clearTrigger(.remote) }
+
+        if !previous.contains(.call) && !enabled.contains(.call) { clearTrigger(.microphone) }
         updateCameraObservation()
         recompute()
     }
 
-    /** Temporarily ignores current quiet triggers until they all clear (e.g. keep typing loudly during a call). */
+    /** Temporarily ignores current quiet triggers until they all clear. */
     func ignoreCurrent() {
         guard isQuiet else { return }
         ignored = true
         recompute()
     }
 
+    private func clearTrigger(_ trigger: Trigger) {
+        releaseTimers[trigger]?.invalidate()
+        releaseTimers[trigger] = nil
+        rawActive.remove(trigger)
+        active.remove(trigger)
+    }
+
+    /** Grace period (seconds) after a trigger stops before restoring full volume, so brief pauses
+     *  in speech or between songs don't cause sudden volume jumps. */
+    static func releaseDelay(for trigger: Trigger) -> TimeInterval {
+        switch trigger {
+        case .microphone, .call, .remote: return 5
+        case .camera, .media: return 3
+        }
+    }
+
     private func set(_ trigger: Trigger, _ on: Bool) {
-        if on { active.insert(trigger) } else { active.remove(trigger) }
-        recompute()
+        if on {
+            releaseTimers[trigger]?.invalidate()
+            releaseTimers[trigger] = nil
+            rawActive.insert(trigger)
+            if !active.contains(trigger) {
+                active.insert(trigger)
+                recompute()
+            }
+            return
+        }
+
+        rawActive.remove(trigger)
+        guard active.contains(trigger), releaseTimers[trigger] == nil else { return }
+
+        let delay = Self.releaseDelay(for: trigger)
+        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] t in
+            t.invalidate()
+            Task { @MainActor in
+                guard let self else { return }
+                self.releaseTimers[trigger] = nil
+                if !self.rawActive.contains(trigger) {
+                    self.active.remove(trigger)
+                    if trigger == .call { self.callAppName = nil }
+                    if trigger == .remote { self.remoteAppName = nil }
+                    self.recompute()
+                }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        releaseTimers[trigger] = timer
     }
 
     private func recompute() {
@@ -221,6 +316,7 @@ final class ProcessAudioMonitor {
     private(set) var isActive = false
 
     private let kind: Kind
+    var excludeCallApps = false
     private let queue = DispatchQueue(label: "com.lei1024.keycream.processaudio")
     private var running = false
     private var timer: DispatchSourceTimer?
@@ -305,6 +401,10 @@ final class ProcessAudioMonitor {
             if Self.uint32Property(selector, of: object) != 1 { continue }
             let pid = Self.uint32Property(kAudioProcessPropertyPID, of: object).map(pid_t.init)
             if Self.isIgnoredProcess(pid: pid, ownPID: me) { continue }
+            if excludeCallApps {
+                // Resolve bundle id once (cheap; audio is running right now).
+                if CallDetector.isCallBundleID(Self.bundleID(forPID: pid ?? 0)) { continue }
+            }
             return true
         }
         return false
@@ -328,7 +428,6 @@ final class ProcessAudioMonitor {
         // System audio routing & accessory daemons
         "com.apple.audiomxd",
         "com.apple.audioaccessoryd",
-        "com.apple.avconferenced",
         // System audio UI (volume OSD / sound effects / power chime)
         "com.apple.PowerChime",
         "com.apple.controlcenter",
@@ -355,7 +454,7 @@ final class ProcessAudioMonitor {
     }
 
     /** Reads `kAudioProcessPropertyBundleID` from the CoreAudio process object matching `pid`. */
-    private static func bundleID(forPID targetPID: pid_t) -> String? {
+    static func bundleID(forPID targetPID: pid_t) -> String? {
         for object in processObjects() {
             guard let pid = uint32Property(kAudioProcessPropertyPID, of: object).map(pid_t.init), pid == targetPID else { continue }
             var address = AudioObjectPropertyAddress(
@@ -394,7 +493,7 @@ final class ProcessAudioMonitor {
         return ids
     }
 
-    private static func uint32Property(_ selector: AudioObjectPropertySelector, of object: AudioObjectID) -> UInt32? {
+    static func uint32Property(_ selector: AudioObjectPropertySelector, of object: AudioObjectID) -> UInt32? {
         var address = AudioObjectPropertyAddress(
             mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain
         )

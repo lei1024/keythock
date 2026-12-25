@@ -94,5 +94,13 @@
 "quiet_media" = "正在播放音乐或视频时";
 "quiet_volume_level" = "降音量时的音量";
 "quiet_silent" = "完全静音";
-"background_mode_hint_smart" = "只在麦克风/摄像头真的被占用或音频真的在播放时降音量——光把软件挂在后台不会触发。短于 2 秒的通知提示音也不会误触。";
+"background_mode_hint_smart" = "只在真实发生时降音量：正在通话（含自己闭麦但对方说话）、正被远程控制、摄像头占用或媒体播放。通话/远控结束后延迟约 5 秒平滑恢复音量，不会突然炸出声音；后台挂着的守护进程不会误触发。";
 "based_on_upstream" = "基于原版 KeyCream";
+"quiet_call" = "通话中（微信语音/视频、Zoom、FaceTime 等）";
+"quiet_remote" = "远程控制时（UU远程、ToDesk、屏幕共享等）";
+"quiet_reason_call" = "通话中";
+"quiet_reason_call_with_name" = "通话中（%@）";
+"quiet_reason_remote" = "远程控制中";
+"quiet_reason_remote_with_name" = "远程控制中（%@）";
+"call_default_name" = "通话";
+"remote_name_screen_sharing" = "屏幕共享";

@@ -94,5 +94,13 @@
 "quiet_media" = "Müzik veya video oynarken";
 "quiet_volume_level" = "Kısık ses seviyesi";
 "quiet_silent" = "Sessiz";
-"background_mode_hint_smart" = "Yalnızca mikrofon/kamera gerçekten aktifken veya ses 2 saniyeden uzun sürerken kısar.";
+"background_mode_hint_smart" = "Yalnızca gerçek aramalarda, uzaktan kontrolde veya medya çalarken kısar; 3–5 sn gecikmeyle yumuşakça geri alır.";
 "based_on_upstream" = "KeyCream temel alınmıştır";
+"quiet_call" = "Arama sırasında (WeChat, Zoom, FaceTime…)";
+"quiet_remote" = "Uzaktan kontrol sırasında (UU Remote, ToDesk…)";
+"quiet_reason_call" = "Aramada";
+"quiet_reason_call_with_name" = "Arama sürüyor (%@)";
+"quiet_reason_remote" = "Uzaktan kontrol aktif";
+"quiet_reason_remote_with_name" = "Uzaktan oturum (%@)";
+"call_default_name" = "Arama";
+"remote_name_screen_sharing" = "Ekran Paylaşımı";

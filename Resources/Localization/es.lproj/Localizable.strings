@@ -94,5 +94,13 @@
 "quiet_media" = "Cuando suena música o vídeo";
 "quiet_volume_level" = "Volumen reducido";
 "quiet_silent" = "Silencio";
-"background_mode_hint_smart" = "Solo reduce cuando el micro/cámara está realmente activo o el audio dura más de 2 s.";
+"background_mode_hint_smart" = "Reduce solo durante llamadas, control remoto o reproducción activa; recupera el volumen con 3–5 s de suavizado.";
 "based_on_upstream" = "Basado en KeyCream";
+"quiet_call" = "Durante llamadas (WeChat, Zoom, FaceTime…)";
+"quiet_remote" = "Durante control remoto (UU Remote, ToDesk…)";
+"quiet_reason_call" = "En llamada";
+"quiet_reason_call_with_name" = "Llamada en curso (%@)";
+"quiet_reason_remote" = "Control remoto activo";
+"quiet_reason_remote_with_name" = "Sesión remota (%@)";
+"call_default_name" = "Llamada";
+"remote_name_screen_sharing" = "Compartir pantalla";

@@ -94,5 +94,13 @@
 "quiet_media" = "When music or video is playing";
 "quiet_volume_level" = "Volume while quiet";
 "quiet_silent" = "Mute";
-"background_mode_hint_smart" = "Quiets only when mic/camera is actually active or audio is playing — open apps sitting idle won't trigger it. Notification pings (<2s) are ignored.";
+"background_mode_hint_smart" = "Ducks only for real activity: active calls (mic or sustained voice from call apps), incoming remote control sessions, camera in use, or media playing. After activity ends, volume restores smoothly (3–5s delay) to avoid sudden jumps. Background daemons are ignored.";
 "based_on_upstream" = "Based on KeyCream";
+"quiet_call" = "During calls (WeChat, Zoom, FaceTime…)";
+"quiet_remote" = "During remote control (UU Remote, ToDesk…)";
+"quiet_reason_call" = "In a call";
+"quiet_reason_call_with_name" = "Call in progress (%@)";
+"quiet_reason_remote" = "Remote control active";
+"quiet_reason_remote_with_name" = "Remote session (%@)";
+"call_default_name" = "Call";
+"remote_name_screen_sharing" = "屏幕共享";

@@ -94,5 +94,13 @@
 "quiet_media" = "संगीत या वीडियो चलने पर";
 "quiet_volume_level" = "कम किया हुआ वॉल्यूम";
 "quiet_silent" = "म्यूट";
-"background_mode_hint_smart" = "केवल तभी कम करता है जब माइक/कैमरा वास्तव में सक्रिय हों या ऑडियो 2 सेकंड से अधिक चले।";
+"background_mode_hint_smart" = "केवल वास्तविक कॉल, रिमोट कंट्रोल या मीडिया चलने पर कम करता है और 3–5 सेकंड में आराम से वापस लाता है।";
 "based_on_upstream" = "KeyCream पर आधारित";
+"quiet_call" = "कॉल के दौरान (WeChat, Zoom, FaceTime…)";
+"quiet_remote" = "रिमोट कंट्रोल के दौरान (UU Remote, ToDesk…)";
+"quiet_reason_call" = "कॉल में";
+"quiet_reason_call_with_name" = "कॉल चल रही है (%@)";
+"quiet_reason_remote" = "रिमोट कंट्रोल सक्रिय";
+"quiet_reason_remote_with_name" = "रिमोट सत्र (%@)";
+"call_default_name" = "कॉल";
+"remote_name_screen_sharing" = "स्क्रीन शेयरिंग";

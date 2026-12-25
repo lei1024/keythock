@@ -35,6 +35,8 @@ final class Preferences {
         static let dingOnReturn = "dingOnReturn"
         static let tonePitch = "tonePitch"
         static let quietMicrophone = "quietMicrophone"
+        static let quietCall = "quietCall"
+        static let quietRemote = "quietRemote"
         static let quietCamera = "quietCamera"
         static let quietMedia = "quietMedia"
         static let backgroundVolume = "backgroundVolume"
@@ -62,6 +64,8 @@ final class Preferences {
     /// Master switch for smart quieting during calls / camera / media.
     var backgroundMode: Bool { didSet { save(backgroundMode, Key.backgroundMode, .backgroundMode) } }
     var quietMicrophone: Bool { didSet { save(quietMicrophone, Key.quietMicrophone, .quietTriggers) } }
+    var quietCall: Bool { didSet { save(quietCall, Key.quietCall, .quietTriggers) } }
+    var quietRemote: Bool { didSet { save(quietRemote, Key.quietRemote, .quietTriggers) } }
     var quietCamera: Bool { didSet { save(quietCamera, Key.quietCamera, .quietTriggers) } }
     var quietMedia: Bool { didSet { save(quietMedia, Key.quietMedia, .quietTriggers) } }
 
@@ -98,6 +102,8 @@ final class Preferences {
         soundPackID = defaults.string(forKey: Key.soundPack) ?? SoundPack.defaultID
         backgroundMode = defaults.object(forKey: Key.backgroundMode) as? Bool ?? true
         quietMicrophone = defaults.object(forKey: Key.quietMicrophone) as? Bool ?? true
+        quietCall = defaults.object(forKey: Key.quietCall) as? Bool ?? true
+        quietRemote = defaults.object(forKey: Key.quietRemote) as? Bool ?? true
         quietCamera = defaults.object(forKey: Key.quietCamera) as? Bool ?? true
         quietMedia = defaults.object(forKey: Key.quietMedia) as? Bool ?? true
         showsNameInMenuBar = defaults.bool(forKey: Key.showsNameInMenuBar)

@@ -309,6 +309,8 @@ private struct SoundSettings: View {
                     Toggle(L("background_mode"), isOn: $preferences.backgroundMode)
                     if preferences.backgroundMode {
                         Group {
+                            Toggle(L("quiet_call"), isOn: $preferences.quietCall)
+                            Toggle(L("quiet_remote"), isOn: $preferences.quietRemote)
                             Toggle(L("quiet_microphone"), isOn: $preferences.quietMicrophone)
                             Toggle(L("quiet_camera"), isOn: $preferences.quietCamera)
                             Toggle(L("quiet_media"), isOn: $preferences.quietMedia)

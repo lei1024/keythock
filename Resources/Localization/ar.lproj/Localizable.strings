@@ -94,5 +94,13 @@
 "quiet_media" = "عند تشغيل الموسيقى أو الفيديو";
 "quiet_volume_level" = "مستوى الصوت أثناء الخفض";
 "quiet_silent" = "كتم الصوت";
-"background_mode_hint_smart" = "يخفض الصوت فقط عند استخدام الميكروفون/الكاميرا فعليًا أو عند تشغيل صوت يستمر لأكثر من ثانيتين.";
+"background_mode_hint_smart" = "يخفض فقط أثناء المكالمات الفعلية أو التحكم عن بُعد أو تشغيل الوسائط، ويستعيد الصوت تدريجيًا بعد 3–5 ثوانٍ.";
 "based_on_upstream" = "مبني على KeyCream";
+"quiet_call" = "أثناء المكالمات (WeChat وZoom وFaceTime…)";
+"quiet_remote" = "أثناء التحكم عن بُعد (UU Remote وToDesk…)";
+"quiet_reason_call" = "في مكالمة";
+"quiet_reason_call_with_name" = "مكالمة جارية (%@)";
+"quiet_reason_remote" = "تحكم عن بُعد نشط";
+"quiet_reason_remote_with_name" = "جلسة بعيدة (%@)";
+"call_default_name" = "مكالمة";
+"remote_name_screen_sharing" = "مشاركة الشاشة";

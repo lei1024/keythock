@@ -94,5 +94,13 @@
 "quiet_media" = "Во время музыки или видео";
 "quiet_volume_level" = "Громкость при приглушении";
 "quiet_silent" = "Без звука";
-"background_mode_hint_smart" = "Приглушает только при реальной работе микрофона/камеры или звуке длиннее 2 с.";
+"background_mode_hint_smart" = "Снижает только при реальных звонках, удалённом управлении или воспроизведении; плавно возвращает громкость через 3–5 с.";
 "based_on_upstream" = "Основано на KeyCream";
+"quiet_call" = "Во время звонков (WeChat, Zoom, FaceTime…)";
+"quiet_remote" = "При удалённом управлении (UU Remote, ToDesk…)";
+"quiet_reason_call" = "Идёт звонок";
+"quiet_reason_call_with_name" = "Звонок (%@)";
+"quiet_reason_remote" = "Удалённое управление";
+"quiet_reason_remote_with_name" = "Удалённый сеанс (%@)";
+"call_default_name" = "Звонок";
+"remote_name_screen_sharing" = "Общий экран";

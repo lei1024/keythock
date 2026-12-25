@@ -94,5 +94,13 @@
 "quiet_media" = "音楽・動画の再生中";
 "quiet_volume_level" = "音量（調整時）";
 "quiet_silent" = "ミュート";
-"background_mode_hint_smart" = "マイクやカメラが実際に使われている時、または音声再生が2秒以上続く時だけ音量を下げます。";
+"background_mode_hint_smart" = "実際の通話・リモート接続・カメラ・メディア再生中のみ音量を下げます。終了後は3〜5秒遅れて復帰します。";
 "based_on_upstream" = "元になった KeyCream";
+"quiet_call" = "通話中（WeChat、Zoom、FaceTime など）";
+"quiet_remote" = "リモート操作中（UU Remote、ToDesk など）";
+"quiet_reason_call" = "通話中";
+"quiet_reason_call_with_name" = "通話中（%@）";
+"quiet_reason_remote" = "リモート操作中";
+"quiet_reason_remote_with_name" = "リモート操作（%@）";
+"call_default_name" = "通話";
+"remote_name_screen_sharing" = "画面共有";

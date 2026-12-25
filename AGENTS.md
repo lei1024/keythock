@@ -23,10 +23,12 @@ This fork is maintained by **lei1024** (`com.lei1024.keycream`), based on `halit
 - `SoundPlayer.swift` — `AVAudioEngine` with 16 overlapping `AVAudioPlayerNode` voices on its own `audioQueue`. No real-time varispeed nodes (zero idle CPU): pitch variation and tone use `SoundPlayer.repitched` linear interpolation. Engine auto-pauses after `idlePauseSeconds` (60s). Loads packs asynchronously onto `audioQueue` via `audioQueue.async`.
 - `KeyMapper.swift` — macOS virtual keyCode → PC scan code (set 1), missing-key fallback chain, stereo pan by physical key position, `flagsChanged` down/up resolution.
 - `KeyboardMonitor.swift` — listen-only `CGEvent` tap on a **dedicated worker thread** (never blocks on main-thread menu drawing). Reports keyDown, keyUp, flagsChanged, mouse down/up, media keys. Media keys emit a synthetic release 80ms after press.
-- `SmartQuietManager.swift` + `ProcessAudioMonitor` — real-time quieting:
-  - **Microphone**: CoreAudio `kAudioProcessPropertyIsRunningInput` on other PIDs.
+- `SmartQuietManager.swift` + `ProcessAudioMonitor` — real-time quieting with release grace periods (5s for mic/call/remote, 3s for camera/media, so brief pauses never cause volume flapping):
+  - **Microphone**: CoreAudio `kAudioProcessPropertyIsRunningInput` on other PIDs, filtered by `ignoredSystemBundleIDs` (macOS 27 `com.apple.MediaRemoteUIService` keeps mic input open persistently! Never ignore `com.apple.avconferenced` here — that one IS FaceTime). When `call` trigger is enabled, call apps are excluded here so they report under `call` instead.
+  - **Call** (`CallDetector.swift`): call app bundle prefixes (WeChat/WeChatHelper, WeCom, Zoom, Teams, Tencent Meeting, Lark, DingTalk, QQ, FaceTime/`avconferenced`…) running input → immediate; running output sustained ≥1.5s → active call (covers muted-mic when other person speaks, ignores <1.5s chat pings).
+  - **Remote** (`RemoteSessionDetector.swift`): UU Remote via official `/Applications/UURemote.app/Contents/Helpers/uuyc-cli assist status --json` (`total > 0`, 2.5s timeout, never launches UI) plus network stream detection (`/usr/sbin/netstat -anv`) for UU/ToDesk/Sunlogin/RustDesk (>80 KB/s non-loopback for ≥3 polls ≈ 6s, ignoring idle daemons) and TCP port 5900 (macOS Screen Sharing).
   - **Camera**: CoreMediaIO `kCMIODevicePropertyDeviceIsRunningSomewhere` (2s timer; no camera permission needed).
-  - **Media**: Music/Spotify playback notifications immediately, plus any other process's `kAudioProcessPropertyIsRunningOutput` sustained ≥ **2 seconds** (so notification pings don't trigger it). Own PID is always excluded.
+  - **Media**: Music/Spotify playback notifications immediately, plus non-call, non-ignored processes' audio output sustained ≥ **2 seconds**. Own PID always excluded.
 
 ## Gotchas (learned the hard way)
 
