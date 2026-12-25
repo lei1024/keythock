@@ -41,6 +41,19 @@ struct PreferencesAndAudioTests {
         #expect(s.displayString == "⌃⌥K")
     }
 
+    @Test func smartQuietIgnoresSystemDaemonsAndSelf() {
+        let me = getpid()
+        #expect(ProcessAudioMonitor.isIgnoredProcess(pid: me, ownPID: me))
+        #expect(ProcessAudioMonitor.ignoredSystemBundleIDs.contains("com.apple.MediaRemoteUIService"))
+        #expect(ProcessAudioMonitor.ignoredSystemBundleIDs.contains("com.apple.CoreSpeech"))
+        #expect(ProcessAudioMonitor.ignoredSystemBundleIDs.contains("com.apple.assistantd"))
+        // Real communication apps must NOT be ignored
+        #expect(!ProcessAudioMonitor.ignoredSystemBundleIDs.contains("us.zoom.xos"))
+        #expect(!ProcessAudioMonitor.ignoredSystemBundleIDs.contains("com.tencent.meeting"))
+        #expect(!ProcessAudioMonitor.ignoredSystemBundleIDs.contains("com.tencent.xinWeChat"))
+        #expect(!ProcessAudioMonitor.ignoredSystemBundleIDs.contains("com.apple.Music"))
+    }
+
     @Test func repitchedChangesDurationAndKeepsAmplitudeSafe() throws {
         let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)!
         let frames: AVAudioFrameCount = 4800

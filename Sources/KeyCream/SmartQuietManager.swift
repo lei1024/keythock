@@ -226,7 +226,6 @@ final class ProcessAudioMonitor {
     private var timer: DispatchSourceTimer?
     private var systemListener: AudioObjectPropertyListenerBlock?
     private var processListeners: [AudioObjectID: AudioObjectPropertyListenerBlock] = [:]
-    private var mediaPollTimer: Timer?
 
     private lazy var listAddress = AudioObjectPropertyAddress(
         mSelector: kAudioHardwarePropertyProcessObjectList,
@@ -303,10 +302,76 @@ final class ProcessAudioMonitor {
     private func isAnyOtherProcessRunning() -> Bool {
         let me = getpid()
         for object in Self.processObjects() {
-            if let pid = Self.uint32Property(kAudioProcessPropertyPID, of: object).map(pid_t.init), pid == me { continue }
-            if Self.uint32Property(selector, of: object) == 1 { return true }
+            if Self.uint32Property(selector, of: object) != 1 { continue }
+            let pid = Self.uint32Property(kAudioProcessPropertyPID, of: object).map(pid_t.init)
+            if Self.isIgnoredProcess(pid: pid, ownPID: me) { continue }
+            return true
         }
         return false
+    }
+
+    /** System background daemons hold mic input or audio routes open without the user being on a call
+     *  or listening to media (observed on macOS 27: `com.apple.MediaRemoteUIService` keeps `IsRunningInput=1`
+     *  persistently for headset button / media remote handling). */
+    static let ignoredSystemBundleIDs: Set<String> = [
+        // Media remote / headset button handling — keeps mic stream open almost permanently
+        "com.apple.MediaRemoteUIService",
+        "com.apple.mediaremoted",
+        "com.apple.mediaremotemanager",
+        "com.apple.mediaremoteagent",
+        // Always-on voice / Siri wake-word listeners
+        "com.apple.CoreSpeech",
+        "com.apple.corespeechd",
+        "com.apple.corespeechd_system",
+        "com.apple.assistantd",
+        "com.apple.siriinferenced",
+        // System audio routing & accessory daemons
+        "com.apple.audiomxd",
+        "com.apple.audioaccessoryd",
+        "com.apple.avconferenced",
+        // System audio UI (volume OSD / sound effects / power chime)
+        "com.apple.PowerChime",
+        "com.apple.controlcenter",
+        // Accessibility background services that hold audio endpoints open
+        "com.apple.universalaccessd",
+        "com.apple.accessibility.heard",
+    ]
+
+    static func isIgnoredProcess(pid: pid_t?, ownPID: pid_t) -> Bool {
+        guard let pid else { return false }
+        if pid == ownPID { return true }
+        guard let app = NSRunningApplication(processIdentifier: pid) else {
+            // Daemon / non-NSApplication: resolve bundle identifier via CoreAudio property
+            return ignoredSystemBundleIDs.contains(Self.bundleID(forPID: pid) ?? "")
+        }
+        if let bundleID = app.bundleIdentifier, ignoredSystemBundleIDs.contains(bundleID) {
+            return true
+        }
+        // Fallback check via CoreAudio's bundle id for non-bundled processes
+        if let cbid = Self.bundleID(forPID: pid), ignoredSystemBundleIDs.contains(cbid) {
+            return true
+        }
+        return false
+    }
+
+    /** Reads `kAudioProcessPropertyBundleID` from the CoreAudio process object matching `pid`. */
+    private static func bundleID(forPID targetPID: pid_t) -> String? {
+        for object in processObjects() {
+            guard let pid = uint32Property(kAudioProcessPropertyPID, of: object).map(pid_t.init), pid == targetPID else { continue }
+            var address = AudioObjectPropertyAddress(
+                mSelector: kAudioProcessPropertyBundleID,
+                mScope: kAudioObjectPropertyScopeGlobal,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            var value: CFString?
+            var size = UInt32(MemoryLayout<CFString?>.size)
+            let status = withUnsafeMutablePointer(to: &value) { ptr in
+                AudioObjectGetPropertyData(object, &address, 0, nil, &size, ptr)
+            }
+            guard status == noErr, let value else { return nil }
+            return value as String
+        }
+        return nil
     }
 
     private func update(_ value: Bool) {
