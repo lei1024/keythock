@@ -7,7 +7,7 @@ final class Preferences {
     enum Setting {
         case enabled, volume, soundPack, outputDevice, backgroundMode
         case toggleShortcut, menuBarIcon, appearance, checksForUpdates, language
-        case soundBehavior, quietTriggers, quietVolume, handleOtherApps
+        case soundBehavior, quietTriggers, quietVolume, handleOtherApps, playground
         case wideKey, repeatKey, nightQuiet, appProfiles, ambient
     }
 
@@ -53,8 +53,17 @@ final class Preferences {
         static let appBindingsJSON = "appBindingsJSON"
         static let ambientKind = "ambientKind"
         static let ambientVolume = "ambientVolume"
-        static let defaultShortcutConfigured = "defaultShortcutConfigured"
-    }
+        static let playMode = "playMode"
+        static let lubingConfigJSON = "lubingConfigJSON"
+        static let lubingPresetsJSON = "lubingPresetsJSON"
+        static let bongoCatEnabled = "bongoCatEnabled"
+        static let cursorPanEnabled = "cursorPanEnabled"
+        static let speakerGuardEnabled = "speakerGuardEnabled"
+        static let meritCount = "meritTotalCount"
+        static let meritToday = "meritTodayCount"
+        static let meritTodayDate = "meritTodayDate"
+        static let lubingJSON = "lubingConfigJSON"
+        static let defaultShortcutConfigured = "defaultShortcutConfigured"    }
 
     /** Menu presets. Titles are string keys so they follow a language change made while the app runs. */
     static let volumeLevels: [(titleKey: String, value: Float)] = [
@@ -124,6 +133,55 @@ final class Preferences {
     }
     var ambientVolume: Float { didSet { save(ambientVolume, Key.ambientVolume, .ambient) } }
 
+    var playMode: PlayMode {
+        didSet {
+            let newVal = oldValue
+            save(playMode.rawValue, Key.playMode, .playground)
+            _ = newVal
+        }
+    }
+    private(set) var lubingConfig: LubingConfig {
+        didSet {
+            let data = (try? JSONEncoder().encode(lubingConfig)) ?? Data()
+            defaults.set(data, forKey: Key.lubingConfigJSON)
+            onChange?(.playground)
+        }
+    }
+    private(set) var lubingPresets: [LubingPreset] {
+        didSet {
+            let data = (try? JSONEncoder().encode(lubingPresets)) ?? Data()
+            defaults.set(data, forKey: Key.lubingPresetsJSON)
+            onChange?(.playground)
+        }
+    }
+    func saveLubingConfig(_ cfg: LubingConfig) { lubingConfig = cfg }
+    func saveLubingPreset(name: String) {
+        let preset = LubingPreset(id: UUID().uuidString, name: name, config: lubingConfig)
+        var next = lubingPresets
+        next.append(preset)
+        lubingPresets = next
+    }
+    func deleteLubingPreset(id: String) {
+        lubingPresets.removeAll { $0.id == id }
+    }
+    func applyLubingPreset(_ preset: LubingPreset) {
+        lubingConfig = preset.config
+    }
+
+    var bongoCatEnabled: Bool { didSet { save(bongoCatEnabled, Key.bongoCatEnabled, .playground) } }
+    var cursorPanEnabled: Bool { didSet { save(cursorPanEnabled, Key.cursorPanEnabled, .playground) } }
+    var speakerGuardEnabled: Bool { didSet { save(speakerGuardEnabled, Key.speakerGuardEnabled, .playground) } }
+
+    var meritTotalCount: Int {
+        didSet { defaults.set(meritTotalCount, forKey: Key.meritCount) }
+    }
+    var meritTodayCount: Int {
+        didSet { defaults.set(meritTodayCount, forKey: Key.meritToday) }
+    }
+    var meritDateString: String {
+        didSet { defaults.set(meritDateString, forKey: Key.meritTodayDate) }
+    }
+
     func setBinding(bundleID: String, packID: String?) {
         var next = appBindings
         if let packID { next[bundleID] = packID } else { next.removeValue(forKey: bundleID) }
@@ -192,6 +250,28 @@ final class Preferences {
         }
         ambientKind = defaults.string(forKey: Key.ambientKind).flatMap(AmbientKind.init(rawValue:)) ?? .off
         ambientVolume = defaults.object(forKey: Key.ambientVolume) as? Float ?? 0.12
+        playMode = defaults.string(forKey: Key.playMode).flatMap(PlayMode.init(rawValue:)) ?? .normal
+        if let data = defaults.data(forKey: Key.lubingConfigJSON), let cfg = try? JSONDecoder().decode(LubingConfig.self, from: data) {
+            lubingConfig = cfg
+        } else {
+            lubingConfig = .neutral
+        }
+        if let data = defaults.data(forKey: Key.lubingPresetsJSON), let list = try? JSONDecoder().decode([LubingPreset].self, from: data) {
+            lubingPresets = list
+        } else {
+            lubingPresets = []
+        }
+        bongoCatEnabled = defaults.object(forKey: Key.bongoCatEnabled) as? Bool ?? false
+        cursorPanEnabled = defaults.object(forKey: Key.cursorPanEnabled) as? Bool ?? false
+        speakerGuardEnabled = defaults.bool(forKey: Key.speakerGuardEnabled)
+        meritTotalCount = defaults.integer(forKey: Key.meritCount)
+        let todayStr = TypingStatsManager.dayKey()
+        if defaults.string(forKey: Key.meritTodayDate) == todayStr {
+            meritTodayCount = defaults.integer(forKey: Key.meritToday)
+        } else {
+            meritTodayCount = 0
+        }
+        meritDateString = todayStr
 
         outputDeviceUID = defaults.string(forKey: Key.outputDeviceUID)
         outputDeviceName = defaults.string(forKey: Key.outputDeviceName)

@@ -34,6 +34,9 @@ final class AppController {
     @ObservationIgnored private var shortcutRecorder: Any?
     @ObservationIgnored private var lastToggle = Date.distantPast
     let stats = TypingStatsManager()
+    let playground = PlayModeEngine()
+    private(set) var isSpeakerGuardSilenced = false
+    @ObservationIgnored private var speakerGuardTimer: Timer?
     @ObservationIgnored private var repeatCounts: [Int64: Int] = [:]
     @ObservationIgnored private var nightActive = false
     @ObservationIgnored private var activeAppBundleID: String?
@@ -93,6 +96,8 @@ final class AppController {
         applyAmbient()
         applyNightMode()
         applyAmbientLoopIfNightChanges()
+        setupPlayground()
+        startSpeakerGuardMonitoring()
 
         // Per-app sound pack bindings
         activeAppBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
@@ -347,6 +352,7 @@ final class AppController {
         case .nightQuiet: applyNightMode(); applyVolume()
         case .appProfiles: applyActiveAppProfile(force: false)
         case .ambient: applyAmbient()
+        case .playground: applyPlaygroundSettings(); updateMonitoring()
         case .checksForUpdates, .handleOtherApps: break
         }
     }
@@ -377,7 +383,8 @@ final class AppController {
     private func applyVolume() {
         let duck = preferences.backgroundMode && quiet.isQuiet ? preferences.quietRatio : 1
         let nightDuck = preferences.nightQuietEnabled && isNightQuietActive ? preferences.nightVolume : 1
-        player?.volume = preferences.volume * duck * nightDuck
+        let guardDuck: Float = isSpeakerGuardSilenced ? 0.0 : 1.0
+        player?.volume = preferences.volume * duck * nightDuck * guardDuck
         quietReasonTexts = quiet.reasonTexts
         quietIgnored = preferences.backgroundMode && quiet.isIgnoringActiveTriggers
     }
@@ -501,6 +508,94 @@ final class AppController {
     }
 
 
+    // MARK: - Playground & Speaker Guard
+
+    private func setupPlayground() {
+        playground.seedMerit(total: preferences.meritTotalCount, today: preferences.meritTodayCount)
+        playground.onMeritChanged = { [weak self] total, today in
+            guard let self else { return }
+            self.preferences.meritTotalCount = total
+            self.preferences.meritTodayCount = today
+        }
+        playground.bufferPlayer = { [weak self] buf, gain, rate, pan, duration in
+            self?.player?.playCustomBuffer(buf, gain: gain, pitchRate: rate, pan: pan, fixedDuration: duration)
+        }
+        applyPlaygroundSettings()
+        playground.ensureOverlayTimerRunning()
+    }
+
+    @ObservationIgnored private var lubingReloadWork: DispatchWorkItem?
+
+    private func applyPlaygroundSettings() {
+        if playground.activeMode != preferences.playMode {
+            playground.setMode(preferences.playMode)
+        }
+        // Debounce pack reload by 0.35s so dragging lubing sliders stays buttery smooth
+        lubingReloadWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.player?.lubingConfig = self.preferences.lubingConfig
+            self.load(self.loadedPackID ?? self.preferences.soundPackID)
+            self.applyVolume()
+        }
+        lubingReloadWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
+    }
+
+    private func startSpeakerGuardMonitoring() {
+        speakerGuardTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshSpeakerGuard() }
+        }
+        refreshSpeakerGuard()
+    }
+
+    private func refreshSpeakerGuard() {
+        guard preferences.speakerGuardEnabled else {
+            if isSpeakerGuardSilenced {
+                isSpeakerGuardSilenced = false
+                applyVolume()
+            }
+            return
+        }
+        let isSpeaker = PlayModeEngine.isExternalSpeakerOutput(activeDeviceID: chosenOutputDevice?.id)
+        if isSpeaker != isSpeakerGuardSilenced {
+            isSpeakerGuardSilenced = isSpeaker
+            applyVolume()
+            if isSpeaker {
+                playground.showToastFromController(Localization.string("speaker_guard_toast"))
+            }
+        }
+    }
+
+    func previewPlayMode(_ mode: PlayMode) {
+        playground.loadSoundBanksIfNeeded()
+        playground.setMode(mode)
+        preferences.playMode = mode
+        switch mode {
+        case .woodenFish: playground.simulateDemoTap()
+        case .mahjong, .abacus, .beads: playground.simulateDemoTap()
+        case .arcade, .lofi, .typewriter, .morse: playground.simulateDemoTap()
+        case .normal: break
+        }
+    }
+
+    func resetMerit() {
+        playground.resetMerit()
+        preferences.meritTotalCount = 0
+        preferences.meritTodayCount = 0
+    }
+
+    func playLubingAudition() {
+        lubingReloadWork?.cancel()
+        player?.lubingConfig = preferences.lubingConfig
+        if let current = loadedPackID { load(current) }
+        for (i, code) in ["30", "31", "57", "28"].enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.65 + 0.14 * Double(i)) { [weak self] in
+                self?.player?.play(code: code, isDown: true)
+            }
+        }
+    }
+
     private func applyAppearance() {
         switch preferences.appearance {
         case .system: NSApp.appearance = nil
@@ -512,14 +607,15 @@ final class AppController {
     @ObservationIgnored private var monitorIncludesMouse = false
 
     private func updateMonitoring() {
-        let needsMonitor = preferences.isEnabled || preferences.toggleShortcut != nil || preferences.playMouseSounds
+        let wantsMouseEvents = preferences.playMouseSounds || preferences.playMode == .woodenFish || preferences.playMode == .mahjong || preferences.bongoCatEnabled
+        let needsMonitor = preferences.isEnabled || preferences.toggleShortcut != nil || wantsMouseEvents || preferences.playMode != .normal
         if !needsMonitor || !KeyboardMonitor.hasPermission {
             monitor.stop()
             monitorIncludesMouse = false
-        } else if !monitor.isHealthy || monitorIncludesMouse != preferences.playMouseSounds {
+        } else if !monitor.isHealthy || monitorIncludesMouse != wantsMouseEvents {
             monitor.stop()
-            monitorIncludesMouse = preferences.playMouseSounds
-            _ = monitor.start(mouseEnabled: preferences.playMouseSounds, callbacks: makeCallbacks())
+            monitorIncludesMouse = wantsMouseEvents
+            _ = monitor.start(mouseEnabled: wantsMouseEvents, callbacks: makeCallbacks())
         }
         isMonitoring = monitor.isRunning
     }
@@ -553,7 +649,17 @@ final class AppController {
             repeatCounts[event.keyCode] = 0
         }
 
+        // Bongo cat reacts to paws on physical presses even while quiet-muted
+        guard preferences.isEnabled || playground.activeMode != .normal else { return }
+
+        let consumedByPlayground = playground.handleKeyEvent(
+            keyCode: event.keyCode, isDown: event.isDown, isRepeat: event.isRepeat, flagsRaw: event.flags.rawValue, gainMultiplier: 1.0, pitchMultiplier: 1.0
+        )
+        if consumedByPlayground {
+            return
+        }
         guard preferences.isEnabled else { return }
+        if isSpeakerGuardSilenced { return }
 
         let code = KeyCodeMap.mechvibesCode(for: event.keyCode)
             ?? KeyMapper.scanCode(for: event.keyCode).map(String.init)
@@ -576,7 +682,8 @@ final class AppController {
             }
 
             applyWideKey(gain: &gain, pitch: &pitch, for: event.keyCode)
-            player?.play(code: code, isDown: true, gainMultiplier: gain, pitchMultiplier: pitch)
+            let customPan: Float? = preferences.cursorPanEnabled ? playground.cursorPanFor(keyCode: event.keyCode) : nil
+            player?.play(code: code, isDown: true, gainMultiplier: gain, pitchMultiplier: pitch, customPan: customPan)
             if !event.isRepeat, preferences.dingOnReturn, KeyMapper.isReturn(event.keyCode) {
                 player?.playDing()
             }
@@ -586,8 +693,22 @@ final class AppController {
     }
 
     private func handleMouse(button: Int, isDown: Bool) {
-        guard preferences.isEnabled, preferences.playMouseSounds else { return }
-        player?.playMouse(button: button, isDown: isDown)
+        guard isDown else {
+            if preferences.isEnabled, preferences.playMouseSounds, !isSpeakerGuardSilenced {
+                player?.playMouse(button: button, isDown: false)
+            }
+            return
+        }
+        // Play mode clicks (wooden fish / mahjong) or Bongo paw taps
+        if preferences.playMode == .woodenFish || preferences.playMode == .mahjong {
+            playground.handleMouseClickPlayMode()
+            return
+        } else if preferences.bongoCatEnabled {
+            playground.tapBongoPaw()
+        }
+        if preferences.playMode != .normal { return }
+        guard preferences.isEnabled, preferences.playMouseSounds, !isSpeakerGuardSilenced else { return }
+        player?.playMouse(button: button, isDown: true)
     }
 
 }

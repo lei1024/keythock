@@ -7,6 +7,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
     /** Kept so dragging the volume slider moves the checkmark while the menu is open. */
     private var volumePresetItems: [NSMenuItem] = []
+    private var bongoTimer: Timer?
+    private var clickMonitor: Any?
+    private var lastBongoLeft: CGFloat = -1
+    private var lastBongoRight: CGFloat = -1
 
     private var preferences: Preferences { app.preferences }
 
@@ -29,13 +33,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         app.onLanguageChange = { [weak self] in self?.settingsWindow.updateTitle() }
         app.start()
         updateStatusButton()
+        startBongoTimerIfNeeded()
+        // Tap Bongo Cat paw when clicking the status bar item
+        clickMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            MainActor.assumeIsolated {
+                guard let self, self.preferences.bongoCatEnabled else { return }
+                guard let button = self.statusItem.button, let win = button.window else { return }
+                let clickPoint = NSEvent.mouseLocation
+                if win.frame.contains(clickPoint) {
+                    self.app.playground.tapBongoPaw()
+                }
+            }
+            return event
+        }
+    }
+
+    private func startBongoTimerIfNeeded() {
+        guard bongoTimer == nil else { return }
+        let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.refreshBongoIconIfNeeded() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        bongoTimer = timer
+    }
+
+    private func refreshBongoIconIfNeeded() {
+        guard let button = statusItem.button else { return }
+        if preferences.bongoCatEnabled {
+            let l = app.playground.leftPawPress
+            let r = app.playground.rightPawPress
+            if abs(l - lastBongoLeft) > 0.02 || abs(r - lastBongoRight) > 0.02 || lastBongoLeft == -1 {
+                lastBongoLeft = l
+                lastBongoRight = r
+                statusItem.length = preferences.showsNameInMenuBar ? NSStatusItem.variableLength : NSStatusItem.squareLength
+                button.image = MenuBarBongoRenderer.makeImage(left: l, right: r)
+                button.image?.isTemplate = true
+            }
+        } else if lastBongoLeft != -999 {
+            lastBongoLeft = -999
+            lastBongoRight = -999
+            updateStatusButton()
+        }
     }
 
     private func updateStatusButton() {
         guard let button = statusItem.button else { return }
         statusItem.length = preferences.showsNameInMenuBar ? NSStatusItem.variableLength : NSStatusItem.squareLength
         button.title = preferences.showsNameInMenuBar ? " KeyThock" : ""
-        // Dim the icon when sounds are off OR quieting, and show a distinct symbol when quieting.
+        if !preferences.bongoCatEnabled {
+            button.image = NSImage(named: "MenuBarIconTemplate")
+            button.image?.isTemplate = true
+        }
         if !preferences.isEnabled {
             button.alphaValue = 0.45
         } else if preferences.backgroundMode && !app.quietReasonTexts.isEmpty {
@@ -58,7 +106,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         toggle.state = preferences.isEnabled ? .on : .off
         menu.addItem(toggle)
 
-        // Live quiet status & one-click ignore (inspired by Kliq's "wake" action)
         if preferences.backgroundMode && !app.quietReasonTexts.isEmpty {
             let reasons = app.quietReasonTexts.formatted(.list(type: .and).locale(Localization.locale))
             let status = NSMenuItem(title: String(format: Localization.string("background_mode_active"), reasons), action: nil, keyEquivalent: "")
@@ -67,7 +114,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(item("quiet_ignore_now", #selector(ignoreQuietForNow)))
         }
 
-        // Offer one-click pause of conflicting keyboard sound apps (Klack) when running.
+        if app.isSpeakerGuardSilenced {
+            let status = NSMenuItem(title: Localization.string("speaker_guard_menu_active"), action: nil, keyEquivalent: "")
+            status.isEnabled = false
+            menu.addItem(status)
+        }
+
+        // Show current play mode if not normal
+        if preferences.playMode != .normal {
+            let modeItem = NSMenuItem(title: String(format: Localization.string("playmode_changed_hint"), Localization.string(preferences.playMode.titleKey)), action: #selector(openPlaygroundTab), keyEquivalent: "")
+            modeItem.target = self
+            menu.addItem(modeItem)
+        }
+
         if !app.detectedOtherSoundApps.isEmpty {
             let names = app.detectedOtherSoundApps.joined(separator: ", ")
             let title = String(format: Localization.string("quit_other_sound_apps"), names)
@@ -209,6 +268,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openSoundPacksFolder() { app.openSoundPacksFolder() }
 
     @objc private func openSettings() { settingsWindow.show(app) }
+
+    @objc private func openPlaygroundTab() { settingsWindow.show(app) }
 
     @objc private func checkForUpdates() { app.checkForUpdates() }
 

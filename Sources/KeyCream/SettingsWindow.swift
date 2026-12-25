@@ -8,6 +8,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private static let tabs = [
         (titleKey: "settings_general", symbol: "gearshape"),
         (titleKey: "settings_sound", symbol: "speaker.wave.2"),
+        (titleKey: "settings_playground", symbol: "gamecontroller.fill"),
         (titleKey: "settings_stats", symbol: "chart.bar.fill"),
         (titleKey: "settings_about", symbol: "info.circle"),
     ]
@@ -46,6 +47,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         let pages: [AnyView] = [
             AnyView(SettingsPage(app: app) { GeneralSettings(app: app, preferences: app.preferences) }),
             AnyView(SettingsPage(app: app) { SoundSettings(app: app, preferences: app.preferences) }),
+            AnyView(SettingsPage(app: app) { PlaygroundSettings(app: app, preferences: app.preferences) }),
             AnyView(SettingsPage(app: app) { StatsSettings(app: app) }),
             AnyView(SettingsPage(app: app) { AboutSettings(app: app, preferences: app.preferences) }),
         ]

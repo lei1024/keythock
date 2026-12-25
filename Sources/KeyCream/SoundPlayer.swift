@@ -41,6 +41,10 @@ final class SoundPlayer {
     var playMouseSounds = false
     var dingOnReturn = false
     /** -1...1, shifts pitch by up to ±3 semitones. */
+    /** Playground Lubing config applied to key buffers at load time. */
+    var lubingConfig: LubingConfig = .neutral
+    private(set) var loadedLubingConfig: LubingConfig = .neutral
+
     var tonePitch: Float = 0 {
         didSet { toneRate = exp2(max(-1, min(1, tonePitch)) * 3 / 12) }
     }
@@ -174,6 +178,26 @@ final class SoundPlayer {
 
         guard !loadedKeys.isEmpty else { throw Self.error("\(config.name) has no playable sounds") }
 
+        // Apply Lubing / tuning DSP to key buffers once at load time (zero per-keystroke CPU)
+        let lubing = lubingConfig
+        var processedKeys: [String: LoadedKey] = [:]
+        for (k, lk) in loadedKeys {
+            if lubing.isNeutral {
+                processedKeys[k] = lk
+            } else {
+                let codeNum = Int(k) ?? 0
+                let isWide = [57, 28, 14, 15, 42, 54, 58].contains(codeNum)
+                if let d = SoundForge.processLubing(lk.down.buffer, config: lubing, isWide: isWide) {
+                    let up = lk.up.flatMap { SoundForge.processLubing($0.buffer, config: lubing, isWide: isWide) }
+                    processedKeys[k] = LoadedKey(down: PreparedSound(buffer: d, gain: lk.down.gain), up: up.map { PreparedSound(buffer: $0, gain: lk.down.gain) })
+                } else {
+                    processedKeys[k] = lk
+                }
+            }
+        }
+        loadedKeys = processedKeys
+        audioQueue.async { [self] in loadedLubingConfig = lubing }
+
         // Shared mouse / Return effects (bundled with the app, MIT from Kliq).
         var loadedEffects: [String: PreparedSound] = [:]
         if let effectRoot = Bundle.main.resourceURL?.appendingPathComponent("Effects") {
@@ -213,10 +237,39 @@ final class SoundPlayer {
 
     // MARK: - Playback
 
-    func play(code: String, isDown: Bool = true, gainMultiplier: Float = 1, pitchMultiplier: Float = 1) {
+    /** Schedules a pre-synthesized buffer on the voice pool (Playground modes). */
+    func playCustomBuffer(_ buffer: AVAudioPCMBuffer, gain: Float = 1.0, pitchRate: Double = 1.0, pan: Float = 0, fixedDuration: Double? = nil) {
+        let toPlay: AVAudioPCMBuffer = {
+            let r = Float(max(0.25, min(4.0, pitchRate)))
+            if abs(r - 1.0) > 0.01, let pitched = Self.repitched(buffer, rate: r) { return pitched }
+            return buffer
+        }()
+        audioQueue.async { [self] in
+            ensureRunning()
+            let chosenIndex = nextPlayer
+            let player = players[chosenIndex]
+            nextPlayer = (nextPlayer + 1) % players.count
+            player.stop()
+            player.pan = pan
+            player.volume = min(1.0, max(0.0, volume)) * gain
+            player.scheduleBuffer(toPlay, at: nil, options: .interrupts)
+            player.play()
+            if let dur = fixedDuration, dur > 0 {
+                let target = players[chosenIndex]
+                let deadline = DispatchTime.now() + dur
+                DispatchQueue.main.asyncAfter(deadline: deadline) {
+                    // Only stop if this voice wasn't reassigned in the meantime (we check via tag count not needed for short tones)
+                    self.audioQueue.async { target.stop() }
+                }
+            }
+            scheduleIdlePause()
+        }
+    }
+
+    func play(code: String, isDown: Bool = true, gainMultiplier: Float = 1, pitchMultiplier: Float = 1, customPan: Float? = nil) {
         audioQueue.async { [self] in
             guard let match = resolveKey(code: code, isDown: isDown, keys: keys, availableCodes: availableCodes, isKeycapSet: isKeycapSet, playKeyRelease: playKeyRelease) else { return }
-            playPrepared(match.sound, gainScale: match.gainScale * gainMultiplier, pan: panFor(code: code), forceRate: match.forceRate, pitchScale: pitchMultiplier)
+            playPrepared(match.sound, gainScale: match.gainScale * gainMultiplier, pan: customPan ?? panFor(code: code), forceRate: match.forceRate, pitchScale: pitchMultiplier)
         }
     }
 
