@@ -106,7 +106,7 @@
 "remote_name_screen_sharing" = "Partage d'écran";
 "settings_stats" = "Statistiques";
 "stats_header" = "Activité de frappe";
-"stats_privacy_note" = "Compte uniquement les frappes en local. N'enregistre jamais l'ordre des touches ni le texte.";
+"stats_privacy_note" = "Compte les frappes en local — jamais l'ordre des touches ni le texte.";
 "stats_today_keys" = "Aujourd'hui";
 "stats_today_kpm" = "Touches/min";
 "stats_today_peak_kpm" = "Pic %d/min";
@@ -145,3 +145,14 @@
 "binding_add_frontmost" = "Associer l'app active";
 "binding_active_hint" = "En cours : %@";
 "binding_hint" = "Change automatiquement de pack sonore lorsque l'app choisie est au premier plan.";
+"stats_privacy_badge" = "100 % local";
+"stats_live_kpm" = "Vitesse (/min)";
+"stats_best_day_short" = "Record %@";
+"stats_week_trend" = "7 derniers jours";
+"stats_longest_session_short" = "Plus longue %@";
+"unit_seconds_short" = "s";
+"unit_minutes_short" = "min";
+"unit_hours_short" = "h";
+"heat_less" = "Moins";
+"heat_more" = "Plus";
+"key_name_space" = "Espace";

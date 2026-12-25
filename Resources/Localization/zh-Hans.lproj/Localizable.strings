@@ -106,7 +106,7 @@
 "remote_name_screen_sharing" = "屏幕共享";
 "settings_stats" = "统计";
 "stats_header" = "打字活跃度";
-"stats_privacy_note" = "仅在本地统计按键次数，绝不记录按键顺序或任何文字。数据保存在 ~/Library/Application Support/KeyCream/typing-stats.json。";
+"stats_privacy_note" = "仅统计按键次数，绝不记录按键顺序或文字。";
 "stats_today_keys" = "今日按键";
 "stats_today_kpm" = "当前手速（次/分）";
 "stats_today_peak_kpm" = "今日峰值 %d/分";
@@ -145,3 +145,14 @@
 "binding_add_frontmost" = "绑定当前使用的 App";
 "binding_active_hint" = "当前生效：%@";
 "binding_hint" = "切到指定 App 时自动换成特定音效（例如 VS Code 用 Cherry MX 青轴、微信用 Cream 轴）。手动选音效会临时覆盖当前 App 的绑定。";
+"stats_privacy_badge" = "纯本地统计";
+"stats_live_kpm" = "当前手速";
+"stats_best_day_short" = "单日最高 %@";
+"stats_week_trend" = "近 7 天趋势";
+"stats_longest_session_short" = "最长连续敲击 %@";
+"unit_seconds_short" = "秒";
+"unit_minutes_short" = "分钟";
+"unit_hours_short" = "小时";
+"heat_less" = "少";
+"heat_more" = "多";
+"key_name_space" = "空格";

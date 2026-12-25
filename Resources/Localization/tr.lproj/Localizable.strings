@@ -106,7 +106,7 @@
 "remote_name_screen_sharing" = "Ekran Paylaşımı";
 "settings_stats" = "İstatistikler";
 "stats_header" = "Yazma Etkinliği";
-"stats_privacy_note" = "Yalnızca basışları yerel olarak sayar. Tuş sırasını veya metni asla kaydetmez.";
+"stats_privacy_note" = "Yalnızca tuş sayısını yerel olarak sayar, sıra veya metin kaydetmez.";
 "stats_today_keys" = "Bugün";
 "stats_today_kpm" = "Tuş/dk";
 "stats_today_peak_kpm" = "Zirve %d/dk";
@@ -145,3 +145,14 @@
 "binding_add_frontmost" = "Geçerli uygulamayı bağla";
 "binding_active_hint" = "Şu an çalan: %@";
 "binding_hint" = "Seçilen uygulama ön plana geldiğinde otomatik olarak belirli ses paketine geçer.";
+"stats_privacy_badge" = "%100 yerel";
+"stats_live_kpm" = "Hız (/dk)";
+"stats_best_day_short" = "Rekor %@";
+"stats_week_trend" = "Son 7 gün";
+"stats_longest_session_short" = "En uzun %@";
+"unit_seconds_short" = "sn";
+"unit_minutes_short" = "dk";
+"unit_hours_short" = "sa";
+"heat_less" = "Az";
+"heat_more" = "Çok";
+"key_name_space" = "Boşluk";

@@ -106,7 +106,7 @@
 "remote_name_screen_sharing" = "Compartir pantalla";
 "settings_stats" = "Estadísticas";
 "stats_header" = "Actividad de escritura";
-"stats_privacy_note" = "Solo cuenta pulsaciones localmente. Nunca registra secuencias ni texto.";
+"stats_privacy_note" = "Cuenta pulsaciones en local, nunca secuencias ni texto.";
 "stats_today_keys" = "Hoy";
 "stats_today_kpm" = "Teclas/min";
 "stats_today_peak_kpm" = "Pico %d/min";
@@ -145,3 +145,14 @@
 "binding_add_frontmost" = "Vincular app actual";
 "binding_active_hint" = "Activado ahora: %@";
 "binding_hint" = "Cambia automáticamente a un paquete de sonido al usar la app elegida.";
+"stats_privacy_badge" = "100 % local";
+"stats_live_kpm" = "Velocidad (/min)";
+"stats_best_day_short" = "Récord %@";
+"stats_week_trend" = "Últimos 7 días";
+"stats_longest_session_short" = "Más larga %@";
+"unit_seconds_short" = "s";
+"unit_minutes_short" = "min";
+"unit_hours_short" = "h";
+"heat_less" = "Menos";
+"heat_more" = "Más";
+"key_name_space" = "Espacio";

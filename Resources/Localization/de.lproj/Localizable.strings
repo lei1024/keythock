@@ -106,7 +106,7 @@
 "remote_name_screen_sharing" = "Bildschirmfreigabe";
 "settings_stats" = "Statistik";
 "stats_header" = "Tippaktivität";
-"stats_privacy_note" = "Zählt nur lokal Tastendrücke. Zeichnet niemals Tastenfolgen oder Text auf.";
+"stats_privacy_note" = "Zählt nur lokale Tastendrücke – nie Tastenfolgen oder Text.";
 "stats_today_keys" = "Heute";
 "stats_today_kpm" = "Tasten/Min";
 "stats_today_peak_kpm" = "Spitze %d/Min";
@@ -145,3 +145,14 @@
 "binding_add_frontmost" = "Aktuelle App verbinden";
 "binding_active_hint" = "Jetzt aktiv: %@";
 "binding_hint" = "Wechselt automatisch zu einem bestimmten Klangpaket, wenn die ausgewählte App im Vordergrund ist.";
+"stats_privacy_badge" = "100 % lokal";
+"stats_live_kpm" = "Tempo (Tasten/Min)";
+"stats_best_day_short" = "Rekord %@";
+"stats_week_trend" = "Letzte 7 Tage";
+"stats_longest_session_short" = "Längste Sitzung %@";
+"unit_seconds_short" = "s";
+"unit_minutes_short" = "Min";
+"unit_hours_short" = "h";
+"heat_less" = "Weniger";
+"heat_more" = "Mehr";
+"key_name_space" = "Leertaste";

@@ -34,7 +34,14 @@ enum Localization {
     static var locale: Locale { Locale(identifier: override ?? systemLanguage) }
 
     static func string(_ key: String) -> String {
-        bundle.localizedString(forKey: key, value: nil, table: nil)
+        let val = bundle.localizedString(forKey: key, value: nil, table: nil)
+        if val != key { return val }
+        // Fallback to English if a translation is missing, never expose raw key names in UI
+        if let enPath = Bundle.main.path(forResource: "en", ofType: "lproj"), let enBundle = Bundle(path: enPath) {
+            let enVal = enBundle.localizedString(forKey: key, value: nil, table: nil)
+            if enVal != key { return enVal }
+        }
+        return key
     }
 
     private static var cachedBundle: Bundle?

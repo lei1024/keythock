@@ -106,7 +106,7 @@
 "remote_name_screen_sharing" = "مشاركة الشاشة";
 "settings_stats" = "الإحصائيات";
 "stats_header" = "نشاط الكتابة";
-"stats_privacy_note" = "يحسب عدد ضغطات المفاتيح محليًا فقط. لا يسجل أبدًا ترتيب المفاتيح أو النص.";
+"stats_privacy_note" = "يحسب الضغطات محليًا فقط — لا يسجل الترتيب أو النص أبدًا.";
 "stats_today_keys" = "اليوم";
 "stats_today_kpm" = "مفتاح/دقيقة";
 "stats_today_peak_kpm" = "الذروة %d/د";
@@ -145,3 +145,14 @@
 "binding_add_frontmost" = "ربط التطبيق الحالي";
 "binding_active_hint" = "يُشغّل الآن: %@";
 "binding_hint" = "يغير تلقائيًا إلى حزمة صوت محددة عندما يكون التطبيق المختار في المقدمة.";
+"stats_privacy_badge" = "محلي 100%";
+"stats_live_kpm" = "السرعة (/د)";
+"stats_best_day_short" = "الأعلى %@";
+"stats_week_trend" = "آخر 7 أيام";
+"stats_longest_session_short" = "الأطول %@";
+"unit_seconds_short" = "ث";
+"unit_minutes_short" = "د";
+"unit_hours_short" = "س";
+"heat_less" = "أقل";
+"heat_more" = "أكثر";
+"key_name_space" = "المسافة";

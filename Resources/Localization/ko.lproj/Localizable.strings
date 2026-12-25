@@ -106,7 +106,7 @@
 "remote_name_screen_sharing" = "화면 공유";
 "settings_stats" = "통계";
 "stats_header" = "타이핑 활동";
-"stats_privacy_note" = "키 입력 횟수만 로컬에서 집계합니다. 입력 순서나 텍스트는 절대 기록하지 않습니다.";
+"stats_privacy_note" = "횟수만 로컬에서 집계하며 순서나 텍스트는 기록하지 않습니다.";
 "stats_today_keys" = "오늘";
 "stats_today_kpm" = "회/분";
 "stats_today_peak_kpm" = "최고 %d/분";
@@ -145,3 +145,14 @@
 "binding_add_frontmost" = "현재 앱 연결";
 "binding_active_hint" = "적용 중: %@";
 "binding_hint" = "선택한 앱이 맨 앞에 올 때 지정한 사운드 팩으로 자동 전환합니다.";
+"stats_privacy_badge" = "100% 로컬";
+"stats_live_kpm" = "현재 속도";
+"stats_best_day_short" = "최다 %@";
+"stats_week_trend" = "최근 7일";
+"stats_longest_session_short" = "최장 연속 %@";
+"unit_seconds_short" = "초";
+"unit_minutes_short" = "분";
+"unit_hours_short" = "시간";
+"heat_less" = "적음";
+"heat_more" = "많음";
+"key_name_space" = "스페이스";

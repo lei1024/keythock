@@ -79,13 +79,16 @@ struct NewFeaturesTests {
         let base = Date(timeIntervalSince1970: 1_800_000_000)
         // Simulate 10 keys within 10 seconds -> ~60 KPM window count
         for i in 0..<10 {
-            s.recordKeyDown(keyCode: 0, now: base.addingTimeInterval(Double(i)))
+            s.recordKeyDown(keyCode: 0, isRepeat: i >= 6, isChord: i == 9, now: base.addingTimeInterval(Double(i)))
         }
-        #expect(s.todayPresses == 10)
-        #expect(s.snapshot.keyCounts["0"] == 10)
+        // Indices 6..9 were repeats, index 9 was a chord -> 6 valid typing presses
+        #expect(s.todayPresses == 6)
+        #expect(s.snapshot.keyCounts["0"] == 6)
+        #expect(TypingStatsManager.keyLabel(for: 55) == "⌘")
+        #expect(TypingStatsManager.keyLabel(for: 54) == "⌘")
         #expect(s.intensity(forKeyCode: 0) == 1.0)
         #expect(s.intensity(forKeyCode: 1) == 0)
-        #expect(s.snapshot.peakKPM == 10)
+        #expect(s.snapshot.peakKPM == 6)
         #expect(s.estimatedKPM > 0)
         s.resetAll()
     }

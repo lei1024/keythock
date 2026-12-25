@@ -106,7 +106,7 @@
 "remote_name_screen_sharing" = "画面共有";
 "settings_stats" = "統計";
 "stats_header" = "タイピング活動";
-"stats_privacy_note" = "キー回数のみをローカルで集計します。キーの順番や文字は一切記録しません。";
+"stats_privacy_note" = "回数のみをローカルで集計します。キー順や文字は記録しません。";
 "stats_today_keys" = "今日";
 "stats_today_kpm" = "回/分";
 "stats_today_peak_kpm" = "ピーク %d/分";
@@ -145,3 +145,14 @@
 "binding_add_frontmost" = "現在のアプリを登録";
 "binding_active_hint" = "適用中: %@";
 "binding_hint" = "選択したアプリが前面に来た時だけ特定のサウンドパックに切り替えます。";
+"stats_privacy_badge" = "完全ローカル";
+"stats_live_kpm" = "手速（回/分）";
+"stats_best_day_short" = "最多 %@";
+"stats_week_trend" = "過去7日間";
+"stats_longest_session_short" = "最長 %@";
+"unit_seconds_short" = "秒";
+"unit_minutes_short" = "分";
+"unit_hours_short" = "時間";
+"heat_less" = "少";
+"heat_more" = "多";
+"key_name_space" = "スペース";

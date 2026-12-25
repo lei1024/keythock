@@ -106,7 +106,7 @@
 "remote_name_screen_sharing" = "स्क्रीन शेयरिंग";
 "settings_stats" = "आँकड़े";
 "stats_header" = "टाइपिंग गतिविधि";
-"stats_privacy_note" = "केवल स्थानीय रूप से की दबाव की गिनती करता है। कभी भी क्रम या टेक्स्ट रिकॉर्ड नहीं करता।";
+"stats_privacy_note" = "केवल स्थानीय गिनती — कभी क्रम या टेक्स्ट नहीं रिकॉर्ड करता।";
 "stats_today_keys" = "आज";
 "stats_today_kpm" = "की/मिनट";
 "stats_today_peak_kpm" = "पीक %d/मि";
@@ -145,3 +145,14 @@
 "binding_add_frontmost" = "वर्तमान ऐप को बाँधें";
 "binding_active_hint" = "अभी बज रहा है: %@";
 "binding_hint" = "चुने गए ऐप के सामने आते ही स्वतः खास साउंड पैक पर स्विच करता है।";
+"stats_privacy_badge" = "100% स्थानीय";
+"stats_live_kpm" = "गति (/मि)";
+"stats_best_day_short" = "रिकॉर्ड %@";
+"stats_week_trend" = "पिछले 7 दिन";
+"stats_longest_session_short" = "सबसे लंबा %@";
+"unit_seconds_short" = "से";
+"unit_minutes_short" = "मि";
+"unit_hours_short" = "घ";
+"heat_less" = "कम";
+"heat_more" = "ज़्यादा";
+"key_name_space" = "स्पेस";

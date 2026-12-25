@@ -106,7 +106,7 @@
 "remote_name_screen_sharing" = "屏幕共享";
 "settings_stats" = "Stats";
 "stats_header" = "Typing Activity";
-"stats_privacy_note" = "Counts only key presses locally on this Mac. Never records key sequences or text. Data stays in ~/Library/Application Support/KeyCream/typing-stats.json.";
+"stats_privacy_note" = "Only key counts are tracked locally — never key sequences or typed text.";
 "stats_today_keys" = "Today";
 "stats_today_kpm" = "Keys / min";
 "stats_today_peak_kpm" = "Peak %d/min";
@@ -145,3 +145,14 @@
 "binding_add_frontmost" = "Bind Current App";
 "binding_active_hint" = "Now playing %@";
 "binding_hint" = "Switch to a specific sound pack when a chosen app is in front (e.g. Cherry MX Blue in VS Code, Cream in WeChat). Manually picking a pack temporarily overrides the binding for that app.";
+"stats_privacy_badge" = "100% local";
+"stats_live_kpm" = "Speed (keys/min)";
+"stats_best_day_short" = "Best day %@";
+"stats_week_trend" = "Last 7 Days";
+"stats_longest_session_short" = "Longest session %@";
+"unit_seconds_short" = "s";
+"unit_minutes_short" = "min";
+"unit_hours_short" = "h";
+"heat_less" = "Less";
+"heat_more" = "More";
+"key_name_space" = "Space";

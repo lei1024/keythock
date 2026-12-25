@@ -106,7 +106,7 @@
 "remote_name_screen_sharing" = "Общий экран";
 "settings_stats" = "Статистика";
 "stats_header" = "Активность ввода";
-"stats_privacy_note" = "Подсчитывает только число нажатий локально. Никогда не записывает последовательности клавиш или текст.";
+"stats_privacy_note" = "Считает только число нажатий локально, не порядок клавиш и не текст.";
 "stats_today_keys" = "Сегодня";
 "stats_today_kpm" = "Нажатий/мин";
 "stats_today_peak_kpm" = "Пик %d/мин";
@@ -145,3 +145,14 @@
 "binding_add_frontmost" = "Привязать текущее приложение";
 "binding_active_hint" = "Сейчас играет: %@";
 "binding_hint" = "Автоматически переключает набор звуков, когда выбранное приложение активно.";
+"stats_privacy_badge" = "100% локально";
+"stats_live_kpm" = "Скорость (/мин)";
+"stats_best_day_short" = "Рекорд %@";
+"stats_week_trend" = "7 дней";
+"stats_longest_session_short" = "Макс. %@";
+"unit_seconds_short" = "с";
+"unit_minutes_short" = "мин";
+"unit_hours_short" = "ч";
+"heat_less" = "Меньше";
+"heat_more" = "Больше";
+"key_name_space" = "Пробел";

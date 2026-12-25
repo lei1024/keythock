@@ -543,8 +543,11 @@ final class AppController {
             return
         }
 
+        let modifierKeys: Set<Int64> = [54, 55, 56, 57, 58, 59, 60, 61, 62, 63]
+        let isChord = !modifierKeys.contains(event.keyCode)
+            && !event.flags.intersection([.maskCommand, .maskControl, .maskAlternate]).isEmpty
         if event.isDown {
-            stats.recordKeyDown(keyCode: event.keyCode)
+            stats.recordKeyDown(keyCode: event.keyCode, isRepeat: event.isRepeat, isChord: isChord)
         } else {
             // Release: clear repeat counter for that physical key
             repeatCounts[event.keyCode] = 0
