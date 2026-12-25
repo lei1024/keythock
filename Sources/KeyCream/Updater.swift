@@ -25,7 +25,7 @@ final class Updater {
         case badResponse, notReplaceable, noDownload, digestMismatch, unzipFailed, wrongBundle, invalidSignature
     }
 
-    private static let latestReleaseURL = URL(string: "https://api.github.com/repos/lei1024/keycream/releases/latest")!
+    private static let latestReleaseURL = URL(string: "https://api.github.com/repos/lei1024/keythock/releases/latest")!
 
     private(set) var state = State.idle {
         didSet { onStateChange?() }
@@ -145,7 +145,7 @@ final class Updater {
         let staging = try fileManager.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: app, create: true)
         defer { try? fileManager.removeItem(at: staging) }
         try await Self.unzip(zip, into: staging)
-        let newApp = staging.appendingPathComponent("KeyCream.app")
+        let newApp = staging.appendingPathComponent("KeyThock.app")
         try Self.verify(newApp, version: release.version)
         _ = try fileManager.replaceItemAt(app, withItemAt: newApp)
     }

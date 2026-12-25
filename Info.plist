@@ -26,9 +26,9 @@
 	<key>CFBundleIdentifier</key>
 	<string>com.lei1024.keycream</string>
 	<key>CFBundleName</key>
-	<string>KeyCream</string>
+	<string>KeyThock</string>
 	<key>CFBundleDisplayName</key>
-	<string>KeyCream</string>
+	<string>KeyThock</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

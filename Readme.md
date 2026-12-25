@@ -2,7 +2,7 @@
   <img src="Resources/Icons/AppIcon-1024.png" width="112" height="112" alt="KeyCream Icon" />
 </p>
 
-<h1 align="center">KeyCream</h1>
+<h1 align="center">KeyThock</h1>
 
 <p align="center">macOS 菜单栏机械键盘音效工具 · 由 <a href="https://github.com/lei1024">lei1024</a> 独立维护</p>
 
@@ -36,25 +36,25 @@
 # 运行单元测试
 swift test
 
-# 编译并用本地自签名证书打包到 build/KeyCream.app
+# 编译并用本地自签名证书打包到 build/KeyThock.app
 ./build.sh
 
 # 编译、安装到 /Applications 并启动
 ./build.sh --install
 
 # 无声音自检：验证全部音效包可加载且所有常用键（按下/松开）可发声
-./build/KeyCream.app/Contents/MacOS/KeyCream --self-test
+./build/KeyThock.app/Contents/MacOS/KeyCream --self-test
 ```
 
 ### 签名与权限说明
 
 - `build.sh` 自动在专用钥匙串 `~/.keycream-dev/signing.keychain-db` 中创建并复用自签名证书 `KeyCream Local Signing`。
 - 不会调用 `security add-trusted-cert`，因此编译过程**不会弹管理员密码框**，也不改动你的系统信任设置。
-- 由于证书指纹固定，每次重新编译覆盖 `/Applications/KeyCream.app` 后，已授权的「输入监控」权限依然有效（不需要每次重编都重授权）。
+- 由于证书指纹固定，每次重新编译覆盖 `/Applications/KeyThock.app` 后，已授权的「输入监控」权限依然有效（不需要每次重编都重授权）。
 
 ### 首次运行提示
 
-1. 打开 `KeyCream.app` 后，点菜单栏键盘图标 →「授予输入监控权限…」，在 系统设置 → 隐私与安全性 → 输入监控 中勾选 **KeyCream**。
+1. 打开 `KeyCream.app` 后，点菜单栏键盘图标 →「授予输入监控权限…」，在 系统设置 → 隐私与安全性 → 输入监控 中勾选 **KeyThock**。
 2. 如果 Klack 也在运行，点菜单栏里的「暂停 Klack（避免按键响两次）」即可切换过来（之后想换回 Klack，从「应用程序」里重新打开它即可）。
 3. 首次启动默认**不开机自启**；确认要长期替代 Klack 后，可在「设置 → 通用」里自行开启「登录时打开」。
 

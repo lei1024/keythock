@@ -1,14 +1,14 @@
-# KeyCream (lei1024 fork)
+# KeyThock (standalone repository)
 
 macOS menu bar app (Swift, SwiftUI settings window, AppKit menu bar) that plays mechanical keyboard sounds on every keystroke.
-This fork is maintained by **lei1024** (`com.lei1024.keycream`), based on `halitsever/keycream` (MIT) and enriched with features adapted from **Kliq** (MIT, Crafter Station / sound design by Cris) and **Tics** (MIT, yestoall).
+This project is maintained independently by **lei1024** as **KeyThock** (Bundle ID `com.lei1024.keycream` kept unchanged so TCC Input Monitoring grants persist across renames/upgrades), based on `halitsever/keycream` (MIT) and enriched with features adapted from **Kliq** (MIT, Crafter Station / sound design by Cris) and **Tics** (MIT, yestoall).
 
 ## Verify a change
 
 - Build + test with Command Line Tools only (no full Xcode needed): `swift test` (uses Swift Testing, **not** XCTest).
 - Package and sign: `./build.sh`
-- Package, sign and install to `/Applications/KeyCream.app` (and launch): `./build.sh --install`
-- Headless pack verification (no sound, no permissions touched): `open build/KeyCream.app` or run `build/KeyCream.app/Contents/MacOS/KeyCream --self-test`.
+- Package, sign and install to `/Applications/KeyThock.app` (and launch): `./build.sh --install`
+- Headless pack verification (no sound, no permissions touched): `open build/KeyThock.app` or run `build/KeyThock.app/Contents/MacOS/KeyCream --self-test`.
 
 ## Architecture map
 

@@ -13,11 +13,11 @@
 "check_for_updates" = "检查更新…";
 "check_updates_automatically" = "自动检查更新";
 "update_downloading" = "正在下载更新…";
-"update_available" = "KeyCream %@ 现已推出";
-"update_available_message" = "你当前使用的是 %@。要安装新版本并重新启动 KeyCream 吗？";
+"update_available" = "KeyThock %@ 现已推出";
+"update_available_message" = "你当前使用的是 %@。要安装新版本并重新启动 KeyThock 吗？";
 "update_install" = "安装并重新启动";
 "update_later" = "稍后";
-"update_none" = "KeyCream 已是最新版本";
+"update_none" = "KeyThock 已是最新版本";
 "update_none_message" = "%@ 是最新版本。";
 "update_check_failed" = "无法检查更新";
 "update_check_failed_message" = "无法连接到 GitHub。请检查网络连接后重试。";
@@ -27,7 +27,7 @@
 "ok" = "好";
 "cancel" = "取消";
 "settings_open" = "设置…";
-"settings_title" = "KeyCream 设置";
+"settings_title" = "KeyThock 设置";
 "settings_general" = "通用";
 "settings_sound" = "声音";
 "settings_about" = "关于";

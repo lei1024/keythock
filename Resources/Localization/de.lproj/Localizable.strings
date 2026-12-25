@@ -13,11 +13,11 @@
 "check_for_updates" = "Nach Updates suchen …";
 "check_updates_automatically" = "Automatisch nach Updates suchen";
 "update_downloading" = "Update wird geladen …";
-"update_available" = "KeyCream %@ ist verfügbar";
-"update_available_message" = "Installiert ist %@. Die neue Version installieren und KeyCream neu starten?";
+"update_available" = "KeyThock %@ ist verfügbar";
+"update_available_message" = "Installiert ist %@. Die neue Version installieren und KeyThock neu starten?";
 "update_install" = "Installieren und neu starten";
 "update_later" = "Später";
-"update_none" = "KeyCream ist auf dem neuesten Stand";
+"update_none" = "KeyThock ist auf dem neuesten Stand";
 "update_none_message" = "%@ ist die neueste Version.";
 "update_check_failed" = "Suche nach Updates fehlgeschlagen";
 "update_check_failed_message" = "GitHub ist nicht erreichbar. Prüfe deine Internetverbindung und versuche es erneut.";
@@ -27,7 +27,7 @@
 "ok" = "OK";
 "cancel" = "Abbrechen";
 "settings_open" = "Einstellungen …";
-"settings_title" = "KeyCream-Einstellungen";
+"settings_title" = "KeyThock-Einstellungen";
 "settings_general" = "Allgemein";
 "settings_sound" = "Ton";
 "settings_about" = "Über";

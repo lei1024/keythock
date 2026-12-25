@@ -13,11 +13,11 @@
 "check_for_updates" = "アップデートを確認…";
 "check_updates_automatically" = "アップデートを自動的に確認";
 "update_downloading" = "アップデートをダウンロード中…";
-"update_available" = "KeyCream %@ が利用できます";
-"update_available_message" = "現在のバージョンは %@ です。新しいバージョンをインストールして KeyCream を再起動しますか?";
+"update_available" = "KeyThock %@ が利用できます";
+"update_available_message" = "現在のバージョンは %@ です。新しいバージョンをインストールして KeyThock を再起動しますか?";
 "update_install" = "インストールして再起動";
 "update_later" = "あとで";
-"update_none" = "KeyCream は最新です";
+"update_none" = "KeyThock は最新です";
 "update_none_message" = "バージョン %@ が最新です。";
 "update_check_failed" = "アップデートを確認できませんでした";
 "update_check_failed_message" = "GitHub に接続できませんでした。インターネット接続を確認して、もう一度お試しください。";
@@ -27,7 +27,7 @@
 "ok" = "OK";
 "cancel" = "キャンセル";
 "settings_open" = "設定…";
-"settings_title" = "KeyCreamの設定";
+"settings_title" = "KeyThockの設定";
 "settings_general" = "一般";
 "settings_sound" = "サウンド";
 "settings_about" = "情報";

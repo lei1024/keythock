@@ -81,7 +81,7 @@ jobs:
           KEY="$RUNNER_TEMP/AuthKey.p8"
           echo "$APPLE_API_KEY_P8" | base64 --decode > "$KEY"
           AUTH=(--key "$KEY" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID")
-          ditto -c -k --keepParent build/KeyCream.app "$RUNNER_TEMP/notarize.zip"
+          ditto -c -k --keepParent build/KeyThock.app "$RUNNER_TEMP/notarize.zip"
           RESULT=$(xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" "${AUTH[@]}" --wait --timeout 30m --output-format json)
           STATUS=$(echo "$RESULT" | python3 -c 'import json, sys; print(json.load(sys.stdin).get("status", ""))')
           if [ "$STATUS" != "Accepted" ]; then
@@ -90,15 +90,15 @@ jobs:
             [ -n "$SUBMISSION" ] && xcrun notarytool log "$SUBMISSION" "${AUTH[@]}"
             exit 1
           fi
-          xcrun stapler staple build/KeyCream.app
+          xcrun stapler staple build/KeyThock.app
           rm "$KEY"
           echo "notarized=true" >> "$GITHUB_OUTPUT"
 
       - name: Package
         id: package
         run: |
-          ZIP="KeyCream-${{ steps.version.outputs.version }}.zip"
-          ditto -c -k --sequesterRsrc --keepParent build/KeyCream.app "build/$ZIP"
+          ZIP="KeyThock-${{ steps.version.outputs.version }}.zip"
+          ditto -c -k --sequesterRsrc --keepParent build/KeyThock.app "build/$ZIP"
           echo "zip=build/$ZIP" >> "$GITHUB_OUTPUT"
           echo "sha256=$(shasum -a 256 "build/$ZIP" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
@@ -112,13 +112,13 @@ jobs:
             echo "Download **KeyCream-$VERSION.zip** below, unzip it and move KeyCream to your Applications folder. Runs on macOS 14 or later, Apple Silicon and Intel."
             echo
             if [ "$NOTARIZED" != "true" ]; then
-              echo "This build is not notarized, so macOS blocks the first launch. See [Installation](https://github.com/lei1024/keycream#installation) for the one-time steps."
+              echo "This build is not notarized, so macOS blocks the first launch. See [Installation](https://github.com/lei1024/keythock#installation) for the one-time steps."
               echo
             fi
             echo "SHA-256: \`${{ steps.package.outputs.sha256 }}\`"
           } > notes.md
           gh release create "v$VERSION" "${{ steps.package.outputs.zip }}" \
-            --title "KeyCream $VERSION" \
+            --title "KeyThock $VERSION" \
             --notes "$(cat notes.md)" \
             --generate-notes \
             --target "$GITHUB_SHA"

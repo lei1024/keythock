@@ -17,7 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        let icon = NSImage(named: "MenuBarIconTemplate") ?? NSImage(systemSymbolName: "keyboard", accessibilityDescription: "KeyCream")
+        let icon = NSImage(named: "MenuBarIconTemplate") ?? NSImage(systemSymbolName: "keyboard", accessibilityDescription: "KeyThock")
         icon?.isTemplate = true
         statusItem.button?.image = icon
         statusItem.button?.imagePosition = .imageLeading
@@ -34,7 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func updateStatusButton() {
         guard let button = statusItem.button else { return }
         statusItem.length = preferences.showsNameInMenuBar ? NSStatusItem.variableLength : NSStatusItem.squareLength
-        button.title = preferences.showsNameInMenuBar ? " KeyCream" : ""
+        button.title = preferences.showsNameInMenuBar ? " KeyThock" : ""
         // Dim the icon when sounds are off OR quieting, and show a distinct symbol when quieting.
         if !preferences.isEnabled {
             button.alphaValue = 0.45

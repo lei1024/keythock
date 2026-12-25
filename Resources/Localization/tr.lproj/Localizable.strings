@@ -13,11 +13,11 @@
 "check_for_updates" = "Güncellemeleri denetle…";
 "check_updates_automatically" = "Güncellemeleri otomatik denetle";
 "update_downloading" = "Güncelleme indiriliyor…";
-"update_available" = "KeyCream %@ yayımlandı";
-"update_available_message" = "Yüklü sürüm %@. Yeni sürüm yüklenip KeyCream yeniden başlatılsın mı?";
+"update_available" = "KeyThock %@ yayımlandı";
+"update_available_message" = "Yüklü sürüm %@. Yeni sürüm yüklenip KeyThock yeniden başlatılsın mı?";
 "update_install" = "Yükle ve yeniden başlat";
 "update_later" = "Sonra";
-"update_none" = "KeyCream güncel";
+"update_none" = "KeyThock güncel";
 "update_none_message" = "%@ en son sürüm.";
 "update_check_failed" = "Güncellemeler denetlenemedi";
 "update_check_failed_message" = "GitHub’a ulaşılamadı. İnternet bağlantınızı kontrol edip yeniden deneyin.";
@@ -27,7 +27,7 @@
 "ok" = "Tamam";
 "cancel" = "Vazgeç";
 "settings_open" = "Ayarlar…";
-"settings_title" = "KeyCream ayarları";
+"settings_title" = "KeyThock ayarları";
 "settings_general" = "Genel";
 "settings_sound" = "Ses";
 "settings_about" = "Hakkında";

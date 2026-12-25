@@ -20,4 +20,4 @@ jobs:
         run: ./build.sh
 
       - name: Self-test bundled packs
-        run: ./build/KeyCream.app/Contents/MacOS/KeyCream --self-test
+        run: ./build/KeyThock.app/Contents/MacOS/KeyCream --self-test

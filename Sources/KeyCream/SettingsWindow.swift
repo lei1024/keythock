@@ -164,7 +164,7 @@ private struct StatusHeader: View {
                     .resizable()
                     .frame(width: 44, height: 44)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: "KeyCream").font(.headline)
+                    Text(verbatim: "KeyThock").font(.headline)
                     Text(L(statusKey))
                         .font(.subheadline)
                         .foregroundStyle(needsPermission ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
@@ -496,7 +496,7 @@ private struct AboutSettings: View {
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable()
                 .frame(width: 96, height: 96)
-            Text(verbatim: "KeyCream")
+            Text(verbatim: "KeyThock")
                 .font(.title.weight(.semibold))
                 .padding(.top, 8)
             Text(String(format: L("version_format"), version))
@@ -518,7 +518,7 @@ private struct AboutSettings: View {
 
             HStack(spacing: 20) {
                 Link(L("website"), destination: URL(string: "https://halitsever.github.io/keycream/")!)
-                Link(L("source_code"), destination: URL(string: "https://github.com/lei1024/keycream")!)
+                Link(L("source_code"), destination: URL(string: "https://github.com/lei1024/keythock")!)
                 Link(L("privacy"), destination: URL(string: "https://halitsever.github.io/keycream/guide/privacy")!)
             }
             .padding(.top, 24)

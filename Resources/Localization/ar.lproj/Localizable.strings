@@ -13,11 +13,11 @@
 "check_for_updates" = "التحقق من وجود تحديثات…";
 "check_updates_automatically" = "التحقق من وجود تحديثات تلقائيًا";
 "update_downloading" = "جارٍ تنزيل التحديث…";
-"update_available" = "يتوفر KeyCream %@";
-"update_available_message" = "الإصدار المثبّت لديك هو %@. هل تريد تثبيت الإصدار الجديد وإعادة تشغيل KeyCream؟";
+"update_available" = "يتوفر KeyThock %@";
+"update_available_message" = "الإصدار المثبّت لديك هو %@. هل تريد تثبيت الإصدار الجديد وإعادة تشغيل KeyThock؟";
 "update_install" = "التثبيت وإعادة التشغيل";
 "update_later" = "لاحقًا";
-"update_none" = "KeyCream محدَّث";
+"update_none" = "KeyThock محدَّث";
 "update_none_message" = "الإصدار %@ هو أحدث إصدار.";
 "update_check_failed" = "تعذّر التحقق من وجود تحديثات";
 "update_check_failed_message" = "تعذّر الوصول إلى GitHub. تحقق من اتصالك بالإنترنت وحاول مرة أخرى.";
@@ -27,7 +27,7 @@
 "ok" = "حسنًا";
 "cancel" = "إلغاء";
 "settings_open" = "الإعدادات…";
-"settings_title" = "إعدادات KeyCream";
+"settings_title" = "إعدادات KeyThock";
 "settings_general" = "عام";
 "settings_sound" = "الصوت";
 "settings_about" = "حول";

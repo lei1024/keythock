@@ -32,7 +32,7 @@ fi
 swift build -c release ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"}
 BIN="$(swift build -c release ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"} --show-bin-path)/KeyCream"
 
-APP=build/KeyCream.app
+APP=build/KeyThock.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/KeyCream"
@@ -139,7 +139,7 @@ fi
 codesign --verify --strict "$APP"
 
 if [[ "$INSTALL" == "1" ]]; then
-    TARGET="/Applications/KeyCream.app"
+    TARGET="/Applications/KeyThock.app"
     # Quit a running KeyCream instance so replacing the bundle is clean.
     pkill -x KeyCream 2>/dev/null || true
     for _ in 1 2 3 4 5 6 7 8 9 10; do
@@ -150,6 +150,10 @@ if [[ "$INSTALL" == "1" ]]; then
     # ditto preserves code signature metadata cleanly.
     ditto "$APP" "$TARGET"
     xattr -dr com.apple.quarantine "$TARGET" 2>/dev/null || true
+    # Remove legacy KeyCream.app bundle if present so only KeyThock appears in Applications.
+    if [ -d "/Applications/KeyCream.app" ] && [ "$TARGET" != "/Applications/KeyCream.app" ]; then
+        rm -rf "/Applications/KeyCream.app"
+    fi
     echo "Installed $TARGET"
     if [[ "$RELAUNCH" == "1" ]]; then
         open "$TARGET"

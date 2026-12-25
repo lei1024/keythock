@@ -13,11 +13,11 @@
 "check_for_updates" = "अपडेट जांचें…";
 "check_updates_automatically" = "अपडेट अपने आप जांचें";
 "update_downloading" = "अपडेट डाउनलोड हो रहा है…";
-"update_available" = "KeyCream %@ उपलब्ध है";
-"update_available_message" = "आपके पास संस्करण %@ है। नया संस्करण इंस्टॉल करके KeyCream फिर से शुरू करें?";
+"update_available" = "KeyThock %@ उपलब्ध है";
+"update_available_message" = "आपके पास संस्करण %@ है। नया संस्करण इंस्टॉल करके KeyThock फिर से शुरू करें?";
 "update_install" = "इंस्टॉल करें और फिर से शुरू करें";
 "update_later" = "बाद में";
-"update_none" = "KeyCream अप टू डेट है";
+"update_none" = "KeyThock अप टू डेट है";
 "update_none_message" = "संस्करण %@ सबसे नया है।";
 "update_check_failed" = "अपडेट नहीं जांचे जा सके";
 "update_check_failed_message" = "GitHub से कनेक्ट नहीं हो सका। अपना इंटरनेट कनेक्शन जांचें और फिर से कोशिश करें।";
@@ -27,7 +27,7 @@
 "ok" = "ठीक है";
 "cancel" = "रद्द करें";
 "settings_open" = "सेटिंग्स…";
-"settings_title" = "KeyCream सेटिंग्स";
+"settings_title" = "KeyThock सेटिंग्स";
 "settings_general" = "सामान्य";
 "settings_sound" = "ध्वनि";
 "settings_about" = "परिचय";
