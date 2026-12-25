@@ -191,14 +191,15 @@ final class PlayModeEngine {
             showToast(Localization.string("konami_end"))
         }
 
+        // Bongo Cat reacts to every physical keystroke in EVERY mode (including normal mechanical!)
+        if isDown && !isRepeat { triggerPawPress() }
+
+        if isDown && isRepeat { triggerPawPress() }
         guard activeMode != .normal else {
             return false
         }
 
         loadSoundBanksIfNeeded(for: activeMode)
-
-        // Bongo cat paw alternates on every physical press
-        if isDown && !isRepeat { triggerPawPress() }
 
         switch activeMode {
         case .normal:
@@ -630,8 +631,8 @@ final class PlayModeEngine {
             || overlayModel.meritCount != meritCount || overlayModel.meritToday != meritToday
             || overlayModel.syncedMode != activeMode || overlayModel.morseText != morseDecodedText
             || overlayModel.toast != toastText || overlayModel.isTemporaryArcade != isArcadeTemporary
-        leftPawPress = max(0, leftPawPress - 0.18)
-        rightPawPress = max(0, rightPawPress - 0.18)
+        leftPawPress = max(0, leftPawPress - 0.12)
+        rightPawPress = max(0, rightPawPress - 0.12)
         if activeMode == .woodenFish && meritCount != overlayModel.meritCount {
             overlayModel.meritCount = meritCount
             overlayModel.meritToday = meritToday

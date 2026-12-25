@@ -1,6 +1,129 @@
 import SwiftUI
 
-/** Renders a Bongo Cat style drummer for the menu bar (template monochrome) and settings preview (color). */
+/** Pure CoreGraphics template renderer for Bongo Cat.
+ *  CRITICAL for macOS template icons: macOS tints pixels by ALPHA only (ignoring color).
+ *  So we NEVER fill with white — we draw strokes/shapes with full alpha and leave interiors TRANSPARENT (alpha = 0),
+ *  using clear blend where interior cutouts are needed. That guarantees crisp details on ANY menu bar wallpaper. */
+enum BongoCatDrawing {
+    static func draw(ctx: CGContext, size: CGFloat, leftPawUp: CGFloat, rightPawUp: CGFloat, colored: Bool = false) {
+        ctx.saveGState()
+        ctx.scaleBy(x: size / 100.0, y: size / 100.0)
+        ctx.setLineCap(.round)
+        ctx.setLineJoin(.round)
+
+        let ink = colored ? NSColor(calibratedRed: 0.24, green: 0.2, blue: 0.26, alpha: 1).cgColor : NSColor.black.cgColor
+        ctx.setStrokeColor(ink)
+        ctx.setFillColor(ink)
+
+        // 1. Drum table bar at bottom (two-tone colored or clean solid line in template)
+        ctx.setLineWidth(8)
+        ctx.move(to: CGPoint(x: 6, y: 10))
+        ctx.addLine(to: CGPoint(x: 94, y: 10))
+        ctx.strokePath()
+        if colored {
+            ctx.setStrokeColor(NSColor(calibratedRed: 0.85, green: 0.45, blue: 0.2, alpha: 1).cgColor)
+            ctx.setLineWidth(4)
+            ctx.move(to: CGPoint(x: 12, y: 10)); ctx.addLine(to: CGPoint(x: 88, y: 10)); ctx.strokePath()
+            ctx.setStrokeColor(ink); ctx.setFillColor(ink)
+        }
+
+        // 2. Cat head: OUTLINE ONLY (transparent inside!) + pointy ears OUTLINE ONLY
+        let headPath = CGPath(roundedRect: CGRect(x: 22, y: 38, width: 56, height: 40), cornerWidth: 20, cornerHeight: 20, transform: nil)
+        ctx.setLineWidth(6)
+        ctx.addPath(headPath)
+        ctx.strokePath()
+
+        // Ears as clean stroke triangles (transparent inside)
+        let earL = CGMutablePath()
+        earL.move(to: CGPoint(x: 24, y: 64))
+        earL.addLine(to: CGPoint(x: 24, y: 90))
+        earL.addLine(to: CGPoint(x: 42, y: 77))
+        earL.closeSubpath()
+        let earR = CGMutablePath()
+        earR.move(to: CGPoint(x: 58, y: 77))
+        earR.addLine(to: CGPoint(x: 76, y: 90))
+        earR.addLine(to: CGPoint(x: 76, y: 64))
+        earR.closeSubpath()
+        ctx.addPath(earL); ctx.strokePath()
+        ctx.addPath(earR); ctx.strokePath()
+
+        // Erase the tiny double-line intersection between ear base and head curve so outline is clean
+        ctx.saveGState()
+        ctx.setBlendMode(.clear)
+        // Clear horizontal strip across head top between the two ears so only clean outer silhouette remains
+        ctx.fill(CGRect(x: 35, y: 72, width: 30, height: 5))
+        ctx.fill(CGRect(x: 29, y: 76, width: 7, height: 4))
+        ctx.fill(CGRect(x: 64, y: 76, width: 7, height: 4))
+        ctx.restoreGState()
+        // Redraw clean flat crown line between ears
+        ctx.setStrokeColor(ink)
+        ctx.setLineWidth(6)
+        ctx.move(to: CGPoint(x: 34, y: 75)); ctx.addLine(to: CGPoint(x: 66, y: 75)); ctx.strokePath()
+        ctx.setStrokeColor(ink); ctx.setFillColor(ink)
+
+        // 3. Eyes: two solid round dots inside the transparent face (100% contrast on any wallpaper!)
+        ctx.fillEllipse(in: CGRect(x: 35, y: 56, width: 8, height: 9))
+        ctx.fillEllipse(in: CGRect(x: 57, y: 56, width: 8, height: 9))
+
+        // 4. Nose + tiny mouth (stroke)
+        ctx.setLineWidth(3.5)
+        let mouth = CGMutablePath()
+        mouth.move(to: CGPoint(x: 45, y: 50))
+        mouth.addQuadCurve(to: CGPoint(x: 50, y: 46.5), control: CGPoint(x: 47.5, y: 47))
+        mouth.addQuadCurve(to: CGPoint(x: 55, y: 50), control: CGPoint(x: 52.5, y: 47))
+        ctx.addPath(mouth); ctx.strokePath()
+
+        // 5. Two paws: OUTLINE circles with transparent interiors, large vertical travel so motion pops!
+        // leftPawUp = 1 means paw raised in the air (y=31), 0 means paw down hitting table (y=14)
+        let lY: CGFloat = 14 + leftPawUp * 17
+        let rY: CGFloat = 14 + rightPawUp * 17
+
+        for (pawX, py) in [(CGFloat(24), lY), (CGFloat(76), rY)] {
+            // Erase anything behind the paw circle so overlapping lines don't muddy it
+            ctx.saveGState()
+            ctx.setBlendMode(.clear)
+            ctx.fillEllipse(in: CGRect(x: pawX - 12, y: py - 8, width: 24, height: 20))
+            ctx.restoreGState()
+
+            ctx.setStrokeColor(ink)
+            ctx.setFillColor(ink)
+            ctx.setLineWidth(5)
+            ctx.strokeEllipse(in: CGRect(x: pawX - 9.5, y: py - 5.5, width: 19, height: 16))
+        }
+
+        // 6. Cute motion lines when a paw is hitting the drum (when down: leftPawUp < 0.25)
+        ctx.setStrokeColor(ink)
+        ctx.setLineWidth(3)
+        if leftPawUp < 0.25 {
+            ctx.move(to: CGPoint(x: 6, y: 19)); ctx.addLine(to: CGPoint(x: 10, y: 23)); ctx.strokePath()
+        }
+        if rightPawUp < 0.25 {
+            ctx.move(to: CGPoint(x: 94, y: 19)); ctx.addLine(to: CGPoint(x: 90, y: 23)); ctx.strokePath()
+        }
+
+        ctx.restoreGState()
+    }
+}
+
+enum BongoCatBitmap {
+    static func makeCGImage(size: Int, leftPress: CGFloat, rightPress: CGFloat, colored: Bool) -> CGImage? {
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size,
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ) else { return nil }
+        rep.size = NSSize(width: size, height: size)
+        guard let cgCtx = NSGraphicsContext(bitmapImageRep: rep)?.cgContext else { return nil }
+        cgCtx.clear(CGRect(x: 0, y: 0, width: size, height: size))
+        cgCtx.interpolationQuality = .high
+        // For colored view, draw a white rounded background behind face so strokes look natural on any bg? No: keep transparent too for clean icon feel.
+        let leftUp = CGFloat(1.0 - min(1.0, max(0.0, leftPress)))
+        let rightUp = CGFloat(1.0 - min(1.0, max(0.0, rightPress)))
+        BongoCatDrawing.draw(ctx: cgCtx, size: CGFloat(size), leftPawUp: leftUp, rightPawUp: rightUp, colored: colored)
+        return rep.cgImage
+    }
+}
+
 struct BongoCatIconView: View {
     var leftPress: CGFloat = 0
     var rightPress: CGFloat = 0
@@ -8,87 +131,26 @@ struct BongoCatIconView: View {
     var monochrome: Bool = true
 
     var body: some View {
-        Canvas { ctx, sz in
-            let scale = min(sz.width, sz.height) / 24.0
-            let ink: GraphicsContext.Shading = monochrome
-                ? .color(.black)
-                : .color(Color(red: 0.25, green: 0.22, blue: 0.28))
-            let fillLight: GraphicsContext.Shading = monochrome
-                ? .color(.black)
-                : .color(Color(red: 0.98, green: 0.96, blue: 0.92))
-
-            func rect(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ r: CGFloat) -> Path {
-                Path(roundedRect: CGRect(x: x * scale, y: y * scale, width: w * scale, height: h * scale), cornerRadius: r * scale)
+        let px = Int(size * 4) // High resolution 4x supersampling
+        let cg = BongoCatBitmap.makeCGImage(size: max(px, 88), leftPress: leftPress, rightPress: rightPress, colored: !monochrome)
+        Group {
+            if let cg {
+                Image(cg, scale: CGFloat(cg.width) / size, label: Text("Bongo Cat"))
+                    .resizable()
+                    .renderingMode(monochrome ? .template : .original)
+            } else {
+                Image(systemName: "cat.fill")
             }
-
-            // Ears
-            var earL = Path()
-            earL.move(to: CGPoint(x: 3.5 * scale, y: 6 * scale))
-            earL.addLine(to: CGPoint(x: 4.5 * scale, y: 1.2 * scale))
-            earL.addLine(to: CGPoint(x: 9 * scale, y: 4.5 * scale))
-            earL.closeSubpath()
-            ctx.fill(earL, with: fillLight)
-            ctx.stroke(earL, with: ink, lineWidth: 1.5 * scale)
-
-            var earR = Path()
-            earR.move(to: CGPoint(x: 20.5 * scale, y: 6 * scale))
-            earR.addLine(to: CGPoint(x: 19.5 * scale, y: 1.2 * scale))
-            earR.addLine(to: CGPoint(x: 15 * scale, y: 4.5 * scale))
-            earR.closeSubpath()
-            ctx.fill(earR, with: fillLight)
-            ctx.stroke(earR, with: ink, lineWidth: 1.5 * scale)
-
-            // Head
-            ctx.fill(rect(3, 4.5, 18, 12, 5.5), with: fillLight)
-            ctx.stroke(rect(3, 4.5, 18, 12, 5.5), with: ink, lineWidth: 1.5 * scale)
-
-            // Eyes (happy curved arcs)
-            var eyeL = Path()
-            eyeL.addArc(center: CGPoint(x: 8.5 * scale, y: 10 * scale), radius: 1.4 * scale, startAngle: .degrees(200), endAngle: .degrees(340), clockwise: false)
-            ctx.stroke(eyeL, with: ink, lineWidth: 1.4 * scale)
-            var eyeR = Path()
-            eyeR.addArc(center: CGPoint(x: 15.5 * scale, y: 10 * scale), radius: 1.4 * scale, startAngle: .degrees(200), endAngle: .degrees(340), clockwise: false)
-            ctx.stroke(eyeR, with: ink, lineWidth: 1.4 * scale)
-
-            // Drum table bar
-            ctx.fill(rect(1, 17, 22, 3.5, 1.5), with: ink)
-
-            // Left paw (rotates down with leftPress)
-            let lAngle = (-32 + Double(leftPress) * 32) * Double.pi / 180.0
-            ctx.translateBy(x: 6.2 * scale, y: 15.5 * scale)
-            ctx.rotate(by: .radians(lAngle))
-            ctx.fill(rect(-1.4, -6, 2.8, 7.5, 1.3), with: ink)
-            ctx.rotate(by: .radians(-lAngle))
-            ctx.translateBy(x: -6.2 * scale, y: -15.5 * scale)
-
-            // Right paw
-            let rAngle = (32 - Double(rightPress) * 32) * Double.pi / 180.0
-            ctx.translateBy(x: 17.8 * scale, y: 15.5 * scale)
-            ctx.rotate(by: .radians(rAngle))
-            ctx.fill(rect(-1.4, -6, 2.8, 7.5, 1.3), with: ink)
-            ctx.rotate(by: .radians(-rAngle))
-            ctx.translateBy(x: -17.8 * scale, y: -15.5 * scale)
         }
         .frame(width: size, height: size)
     }
 }
 
-/** Renders a monochrome NSImage for the NSStatusItem template. */
 enum MenuBarBongoRenderer {
     static func makeImage(left: CGFloat, right: CGFloat) -> NSImage {
         let size = NSSize(width: 22, height: 22)
-        let view = BongoCatIconView(leftPress: left, rightPress: right, size: 22, monochrome: true)
-        let hosting = NSHostingView(rootView: view.frame(width: 22, height: 22))
-        hosting.frame = NSRect(origin: .zero, size: size)
-        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 44, pixelsHigh: 44, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-        rep.size = size
-        let ctx = NSGraphicsContext(bitmapImageRep: rep)!
-        ctx.imageInterpolation = .high
-        NSGraphicsContext.current = ctx
-        hosting.displayIgnoringOpacity(hosting.bounds, in: ctx)
-        NSGraphicsContext.current = nil
-        let img = NSImage(size: size)
-        img.addRepresentation(rep)
+        guard let cg = BongoCatBitmap.makeCGImage(size: 88, leftPress: left, rightPress: right, colored: false) else { return NSImage() }
+        let img = NSImage(cgImage: cg, size: size)
         img.isTemplate = true
         return img
     }
