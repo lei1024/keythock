@@ -1,15 +1,24 @@
 name: Release
 
-# Never publish releases automatically on push. Trigger manually from the Actions tab.
+# Two ways to trigger a release build:
+#   1. Push a version tag, e.g.: git tag v0.4.1 && git push origin v0.4.1
+#   2. GitHub -> Actions -> Release -> "Run workflow" (optionally type a version like v0.4.1 or 0.4.1; leave blank to auto-bump)
 on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+*"
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Version tag (e.g. v0.4.1). Leave empty to auto-increment from the latest release."
+        required: false
+        type: string
 
 permissions:
   contents: write
 
-# Two quick pushes must not race for the same version number.
 concurrency:
-  group: release
+  group: release-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -22,23 +31,44 @@ jobs:
       APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
       APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Pick the next version
+      - name: Determine version and tag
         id: version
         run: |
-          BASE=$(tr -d '[:space:]' < VERSION)
-          LAST=$(git tag --list "v$BASE.*" --sort=-v:refname | head -n1)
-          if [ -z "$LAST" ]; then PATCH=0; else PATCH=$(( ${LAST##*.} + 1 )); fi
-          echo "version=$BASE.$PATCH" >> "$GITHUB_OUTPUT"
+          PLIST_VER=$(plutil -extract CFBundleShortVersionString raw Info.plist)
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            TAG="$GITHUB_REF_NAME"
+            VER="${TAG#v}"
+          elif [ -n "${{ inputs.version }}" ]; then
+            RAW="${{ inputs.version }}"
+            VER="${RAW#v}"
+            TAG="v$VER"
+          else
+            BASE="${PLIST_VER%.*}"
+            LAST=$(git tag --list "${BASE}.*" --list "v${BASE}.*" --sort=-version:refname | head -n1)
+            LAST="${LAST#v}"
+            if [ -z "$LAST" ]; then
+              LAST="$PLIST_VER"
+            fi
+            IFS='.' read -r MAJ MIN PATCH <<< "$LAST"
+            VER="${MAJ}.${MIN}.$((PATCH + 1))"
+            TAG="v$VER"
+          fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Building version $VER (tag $TAG)"
 
-      - name: Import signing certificate
+      - name: Run unit tests
+        run: swift test
+
+      - name: Import signing certificate (optional)
         id: signing
         run: |
           if [ -z "$MACOS_CERTIFICATE_P12" ]; then
-            echo "::warning::No signing certificate configured, the release will be ad-hoc signed and not notarized."
+            echo "::warning::No signing certificate configured, using ad-hoc signature. On first open users should right-click -> Open."
             echo "identity=-" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -56,25 +86,26 @@ jobs:
           if [ -n "$IDENTITY" ]; then
             echo "notarize=true" >> "$GITHUB_OUTPUT"
           else
-            # A self-signed certificate isn't trusted, so only the listing without -v shows it.
             IDENTITY=$(security find-identity -p codesigning "$KEYCHAIN" | awk '$1 == "1)" { print $2; exit }')
             if [ -z "$IDENTITY" ]; then
               echo "::error::MACOS_CERTIFICATE_P12 holds no code signing certificate."
               exit 1
             fi
-            echo "::warning::The certificate isn't a Developer ID Application certificate, so the release is signed but not notarized."
           fi
           echo "identity=$IDENTITY" >> "$GITHUB_OUTPUT"
 
-      - name: Build
+      - name: Build Universal App (Apple Silicon + Intel)
         env:
-          UNIVERSAL: '1'
+          UNIVERSAL: "1"
           VERSION: ${{ steps.version.outputs.version }}
           BUILD_NUMBER: ${{ github.run_number }}
           SIGN_IDENTITY: ${{ steps.signing.outputs.identity }}
         run: ./build.sh
 
-      - name: Notarize
+      - name: Self-test sound packs
+        run: ./build/KeyThock.app/Contents/MacOS/KeyCream --self-test
+
+      - name: Notarize app (when Developer ID + API key configured)
         id: notarize
         if: steps.signing.outputs.notarize == 'true'
         run: |
@@ -94,35 +125,60 @@ jobs:
           rm "$KEY"
           echo "notarized=true" >> "$GITHUB_OUTPUT"
 
-      - name: Package
+      - name: Package DMG (drag-to-Applications installer) and ZIP (in-app updater)
         id: package
         run: |
-          ZIP="KeyThock-${{ steps.version.outputs.version }}.zip"
-          ditto -c -k --sequesterRsrc --keepParent build/KeyThock.app "build/$ZIP"
-          echo "zip=build/$ZIP" >> "$GITHUB_OUTPUT"
-          echo "sha256=$(shasum -a 256 "build/$ZIP" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          VER="${{ steps.version.outputs.version }}"
+          ./scripts/build-dmg.sh "build/KeyThock-$VER.dmg"
+          ditto -c -k --sequesterRsrc --keepParent build/KeyThock.app "build/KeyThock-$VER.zip"
+          echo "dmg=build/KeyThock-$VER.dmg" >> "$GITHUB_OUTPUT"
+          echo "zip=build/KeyThock-$VER.zip" >> "$GITHUB_OUTPUT"
+          shasum -a 256 "build/KeyThock-$VER.dmg" "build/KeyThock-$VER.zip" > build/SHA256SUMS.txt
+          cat build/SHA256SUMS.txt
 
-      - name: Publish release
+      - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
           VERSION: ${{ steps.version.outputs.version }}
           NOTARIZED: ${{ steps.notarize.outputs.notarized }}
+          DMG_PATH: ${{ steps.package.outputs.dmg }}
+          ZIP_PATH: ${{ steps.package.outputs.zip }}
         run: |
           {
-            echo "Download **KeyThock-$VERSION.zip** below, unzip it and move KeyThock to your Applications folder. Runs on macOS 14 or later, Apple Silicon and Intel."
+            echo "## KeyThock $VERSION"
+            echo
+            echo "### 📦 下载方式"
+            echo "- **普通用户下载 \`KeyThock-$VERSION.dmg\`**：双击挂载后，把 **KeyThock** 拖到旁边的「应用程序 (Applications)」文件夹即可安装。支持 Apple 芯片和 Intel 芯片（macOS 14 及以上）。"
+            echo "- **\`KeyThock-$VERSION.zip\`**：供应用内「检查更新」自动升级使用（也可手动解压安装）。"
             echo
             if [ "$NOTARIZED" != "true" ]; then
-              echo "This build is not notarized, so macOS blocks the first launch. See [Installation](https://github.com/lei1024/keythock#installation) for the one-time steps."
+              echo "### ⚠️ 首次打开提示（未做苹果公证）"
+              echo "本包未使用付费开发者证书公证。下载安装后如果提示「无法验证开发者」："
+              echo "1. 打开「应用程序」文件夹，**右键点击 KeyThock → 选择「打开」**，再点一次「打开」；或"
+              echo "2. 打开「系统设置 → 隐私与安全性」，在底部点击「**仍要打开**」。"
+              echo "3. 随后按提示在「输入监控」中允许 KeyThock 即可。"
               echo
             fi
-            echo "SHA-256: \`${{ steps.package.outputs.sha256 }}\`"
+            echo "### SHA-256 校验"
+            echo '```'
+            cat build/SHA256SUMS.txt
+            echo '```'
+            echo
+            echo "---"
+            echo "### 更新内容"
           } > notes.md
-          gh release create "v$VERSION" "${{ steps.package.outputs.zip }}" \
-            --title "KeyThock $VERSION" \
-            --notes "$(cat notes.md)" \
-            --generate-notes \
-            --target "$GITHUB_SHA"
 
-      - name: Remove signing keychain
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$DMG_PATH" "$ZIP_PATH" build/SHA256SUMS.txt --clobber
+          else
+            gh release create "$TAG" "$DMG_PATH" "$ZIP_PATH" build/SHA256SUMS.txt \
+              --title "KeyThock $VERSION" \
+              --notes-file notes.md \
+              --generate-notes \
+              --target "$GITHUB_SHA"
+          fi
+
+      - name: Remove temporary signing keychain
         if: always()
         run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true

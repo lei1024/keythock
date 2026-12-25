@@ -244,6 +244,11 @@ macOS 判断「这个 App 是不是之前授权过的那个」，靠的是代码
 - **外观与输出设备**：支持跟随系统浅色 / 深色主题；可以自由指定音频输出设备（比如内置音箱拔掉时自动回退到默认设备）。
 - **开源与鸣谢**：本项目基于 [halitsever/keycream](https://github.com/halitsever/keycream)（MIT）发展并独立维护；键帽录音与部分设计参考自 [crafter-station/kliq](https://github.com/crafter-station/kliq)（MIT，音效作者 Cris）和 [yestoall/tics](https://github.com/yestoall/tics)（MIT）。详见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
 
+### ❤️ 特别致谢
+
+- 感谢 **[LINUX DO](https://linux.do/)** 社区（「新的理想型社区」）。本项目在从想法落地到功能打磨的过程中，受益于社区里真诚、开放的技术交流氛围与各位佬友的建议与鼓励。愿意把这款小工具分享给社区，也欢迎来 linux.do 一起交流玩法与反馈 Issue。
+- 本项目基于 [halitsever/keycream](https://github.com/halitsever/keycream)（MIT）独立维护，键帽录音来自 [crafter-station/kliq](https://github.com/crafter-station/kliq)（音效制作：Cris），部分设计参考 [yestoall/tics](https://github.com/yestoall/tics)，详见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
+
 ---
 
 <div align="center">
