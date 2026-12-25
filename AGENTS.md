@@ -40,3 +40,13 @@ This project (**KeyThock**, `lei1024/keythock`) is maintained independently by *
 - **Credits**: Kliq keycap sets & mouse/ding samples are in `Resources/KeycapSets` and `Resources/Effects`; attribution is in `THIRD_PARTY_NOTICES.md`. Keep it intact.
 
 Powered-by: Alma <https://alma.now>
+
+
+## v0.3.0 additions (repeat, wide-key, night, profiles, stats, ambient)
+
+- **Repeat** (`Preferences.playKeyRepeat`, default ON): `AppController.handleKey` no longer drops `isRepeat`; each repeat increments `repeatCounts[keyCode]` and multiplies gain by `0.88^count` (floor 0.42) and slightly lowers pitch. Reset to 0 on `keyUp` or fresh `keyDown`.
+- **Wide-key tuning** (`Preferences.wideKeyTuning`, `wideKeyPitch` default 0.92, `wideKeyGain` default 1.15): `applyWideKey` scales Space/Return/Delete/Tab gain & pitch per-key. Passed to `SoundPlayer.play(code:isDown:gainMultiplier:pitchMultiplier:)` -> `playPrepared(..., pitchScale:)` which multiplies random variation and toneRate.
+- **Night Quiet**: `Preferences.nightQuietEnabled` + `isNightHour` (`hourInWindow` handles wrap-around across midnight, `start == end` means OFF). `applyNightMode` polls every 2s with `healthTimer` and multiplies `player.volume` by `nightVolume`.
+- **App Profiles**: `Preferences.appBindings` is `[bundleID: packID]` persisted as JSON (`appBindingsJSON`). `AppController` observes `NSWorkspace.didActivateApplicationNotification`, tracks `lastExternalApp` (for the "Bind Current App" button), and overrides `loadedPackID` via `applyActiveAppProfile`. **Never** write `preferences.soundPackID` for profile overrides — manual selection sets `manualOverrideForCurrentApp = true` until app focus changes.
+- **Stats** (`TypingStatsManager.swift` + `StatsSettings.swift`): 4th settings tab (`chart.bar.fill`). Writes JSON only on 5s timer or `onAppear` when `dirty`. ONLY stores `keyCounts` (keyCode -> count), `dailyTotals`, peaks — NEVER sequences.
+- **Ambient** (`AmbientSound.swift`): procedural 16s + 2s crossfade stereo loops synthesized via pink noise + filtered layers (rain drops, fire crackles, 2-cycle/loop ocean swell, formant speech murmur). Normalized to RMS ~0.08. `SoundPlayer` keeps an `AmbientPlayer` attached to its `AVAudioEngine`; `ambientIsPlaying` disables the 60s idle engine pause while ambient is on.

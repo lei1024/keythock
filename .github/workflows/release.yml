@@ -109,7 +109,7 @@ jobs:
           NOTARIZED: ${{ steps.notarize.outputs.notarized }}
         run: |
           {
-            echo "Download **KeyCream-$VERSION.zip** below, unzip it and move KeyCream to your Applications folder. Runs on macOS 14 or later, Apple Silicon and Intel."
+            echo "Download **KeyThock-$VERSION.zip** below, unzip it and move KeyThock to your Applications folder. Runs on macOS 14 or later, Apple Silicon and Intel."
             echo
             if [ "$NOTARIZED" != "true" ]; then
               echo "This build is not notarized, so macOS blocks the first launch. See [Installation](https://github.com/lei1024/keythock#installation) for the one-time steps."

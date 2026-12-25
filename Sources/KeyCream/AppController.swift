@@ -15,6 +15,9 @@ final class AppController {
     /** Localized reasons why key sounds are currently quieted (empty when playing at full volume). */
     private(set) var quietReasonTexts: [String] = []
     private(set) var quietIgnored = false
+    private(set) var isNightQuietActive = false
+    private(set) var activeProfilePackName: String? = nil
+    private(set) var lastExternalApp: (bundleID: String, name: String)? = nil
     private(set) var detectedOtherSoundApps: [String] = []
 
     @ObservationIgnored var onMenuBarIconChange: (() -> Void)?
@@ -30,6 +33,14 @@ final class AppController {
     @ObservationIgnored private var otherAppsTimer: Timer?
     @ObservationIgnored private var shortcutRecorder: Any?
     @ObservationIgnored private var lastToggle = Date.distantPast
+    let stats = TypingStatsManager()
+    @ObservationIgnored private var repeatCounts: [Int64: Int] = [:]
+    @ObservationIgnored private var nightActive = false
+    @ObservationIgnored private var activeAppBundleID: String?
+    @ObservationIgnored private var profilePackID: String?
+    @ObservationIgnored private var workspaceObserver: NSObjectProtocol?
+    private(set) var isAppBindingPaused = false
+    @ObservationIgnored private var manualOverrideForCurrentApp = false
 
     private static let launchAtLoginConfiguredKey = "launchAtLoginConfigured"
 
@@ -79,12 +90,39 @@ final class AppController {
         applyVolume()
         loadSelectedPack(force: true)
         applyAppearance()
+        applyAmbient()
+        applyNightMode()
+        applyAmbientLoopIfNightChanges()
+
+        // Per-app sound pack bindings
+        activeAppBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        if let front = NSWorkspace.shared.frontmostApplication, let bid = front.bundleIdentifier, bid != Bundle.main.bundleIdentifier {
+            lastExternalApp = (bid, front.localizedName ?? bid)
+        }
+        applyActiveAppProfile(force: true)
+        workspaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                self.activeAppBundleID = app?.bundleIdentifier
+                if let bid = app?.bundleIdentifier, bid != Bundle.main.bundleIdentifier, !bid.isEmpty {
+                    self.lastExternalApp = (bid, app?.localizedName ?? bid)
+                }
+                self.manualOverrideForCurrentApp = false
+                self.applyActiveAppProfile(force: false)
+            }
+        }
 
         refreshLaunchAtLoginStatus()
         updateMonitoring()
         // The tap can only be created once Input Monitoring is granted, and macOS may turn it off later.
         healthTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.updateMonitoring() }
+            MainActor.assumeIsolated {
+                self?.updateMonitoring()
+                self?.applyNightMode()
+            }
         }
         refreshOtherSoundApps()
         otherAppsTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
@@ -297,7 +335,7 @@ final class AppController {
         switch setting {
         case .enabled, .toggleShortcut: updateMonitoring()
         case .volume: applyVolume()
-        case .soundPack: loadSelectedPack(force: true)
+        case .soundPack: noteManualPackSelection(); loadSelectedPack(force: true)
         case .outputDevice: applyOutputDevice()
         case .backgroundMode, .quietTriggers: applyQuietTriggers(); applyVolume()
         case .quietVolume: applyVolume()
@@ -305,6 +343,10 @@ final class AppController {
         case .menuBarIcon: onMenuBarIconChange?()
         case .appearance: applyAppearance()
         case .language: onLanguageChange?(); reloadPacks(); applyVolume()
+        case .wideKey, .repeatKey: break
+        case .nightQuiet: applyNightMode(); applyVolume()
+        case .appProfiles: applyActiveAppProfile(force: false)
+        case .ambient: applyAmbient()
         case .checksForUpdates, .handleOtherApps: break
         }
     }
@@ -334,7 +376,8 @@ final class AppController {
 
     private func applyVolume() {
         let duck = preferences.backgroundMode && quiet.isQuiet ? preferences.quietRatio : 1
-        player?.volume = preferences.volume * duck
+        let nightDuck = preferences.nightQuietEnabled && isNightQuietActive ? preferences.nightVolume : 1
+        player?.volume = preferences.volume * duck * nightDuck
         quietReasonTexts = quiet.reasonTexts
         quietIgnored = preferences.backgroundMode && quiet.isIgnoringActiveTriggers
     }
@@ -367,6 +410,96 @@ final class AppController {
             return false
         }
     }
+
+    // MARK: - New features (repeat fade, wide keys, night quiet, app profiles, ambient)
+
+    private func applyAmbient() {
+        player?.setAmbient(kind: preferences.ambientKind, volume: preferences.ambientVolume)
+    }
+
+    private func applyAmbientLoopIfNightChanges() {
+        applyAmbient()
+    }
+
+    private func applyNightMode() {
+        let hour = Calendar.current.component(.hour, from: Date())
+        let inWindow = preferences.nightQuietEnabled && preferences.isNightHour(hour)
+        if inWindow != isNightQuietActive {
+            isNightQuietActive = inWindow
+            applyVolume()
+        }
+    }
+
+    /** Load a pack for profile override without changing the user's chosen default `soundPackID`. */
+    private func applyActiveAppProfile(force: Bool) {
+        guard let bundleID = activeAppBundleID, !isAppBindingPaused else {
+            if !manualOverrideForCurrentApp { restoreDefaultPackIfOverridden() }
+            return
+        }
+        if manualOverrideForCurrentApp {
+            activeProfilePackName = nil
+            profilePackID = nil
+            return
+        }
+        // Never switch packs in response to our own app's frontmost state unless explicitly bound
+        guard let targetPackID = preferences.appBindings[bundleID],
+              targetPackID != loadedPackID || force,
+              packs.contains(where: { $0.id == targetPackID }) else {
+            // If we are currently on an override pack and this app has no binding, restore user's default
+            if activeProfilePackName != nil {
+                restoreDefaultPackIfOverridden()
+            } else if force {
+                // Nothing to do; default already loaded
+            }
+            return
+        }
+        if load(targetPackID) {
+            profilePackID = targetPackID
+            activeProfilePackName = packs.first(where: { $0.id == targetPackID })?.switchName
+        }
+    }
+
+    private func restoreDefaultPackIfOverridden() {
+        guard profilePackID != nil || activeProfilePackName != nil else { return }
+        let defaultID = preferences.soundPackID
+        if packs.contains(where: { $0.id == defaultID }) {
+            _ = load(defaultID)
+        } else if !packs.isEmpty {
+            _ = load(packs[0].id)
+        }
+        profilePackID = nil
+        activeProfilePackName = nil
+    }
+
+    /** Manual pack choice overrides profile for current app until focus changes. */
+    private func noteManualPackSelection() {
+        profilePackID = nil
+        activeProfilePackName = nil
+        manualOverrideForCurrentApp = true
+    }
+
+    /** Temporarily pause per-app profile switching without losing bindings. */
+    func setAppBindingPaused(_ paused: Bool) {
+        isAppBindingPaused = paused
+        manualOverrideForCurrentApp = false
+        if paused {
+            restoreDefaultPackIfOverridden()
+        } else {
+            applyActiveAppProfile(force: true)
+        }
+    }
+
+    private func applyWideKey(gain: inout Float, pitch: inout Float, for keyCode: Int64) {
+        guard preferences.wideKeyTuning else { return }
+        // Wide keys on a keyboard: Space (49), Return (36, 76), Delete (51), Tab (48), Caps (57), Shifts (56,60)
+        switch keyCode {
+        case 49: gain *= preferences.wideKeyGain; pitch *= preferences.wideKeyPitch // Space: deepest & thockiest
+        case 36, 76, 51: gain *= (1 + (preferences.wideKeyGain - 1) * 0.7); pitch *= pow(preferences.wideKeyPitch, 0.8) // Return & Backspace
+        case 48: pitch *= pow(preferences.wideKeyPitch, 0.6) // Tab
+        default: break
+        }
+    }
+
 
     private func applyAppearance() {
         switch preferences.appearance {
@@ -409,15 +542,39 @@ final class AppController {
             toggleEnabled()
             return
         }
+
+        if event.isDown {
+            stats.recordKeyDown(keyCode: event.keyCode)
+        } else {
+            // Release: clear repeat counter for that physical key
+            repeatCounts[event.keyCode] = 0
+        }
+
         guard preferences.isEnabled else { return }
 
-        // Favor mapped scan codes so all sound formats (Mechvibes scancodes & Kliq scancodes) share keys.
         let code = KeyCodeMap.mechvibesCode(for: event.keyCode)
             ?? KeyMapper.scanCode(for: event.keyCode).map(String.init)
+
         if event.isDown {
-            guard !event.isRepeat, let code else { return }
-            player?.play(code: code, isDown: true)
-            if preferences.dingOnReturn, KeyMapper.isReturn(event.keyCode) {
+            guard let code else { return }
+            var gain: Float = 1
+            var pitch: Float = 1
+
+            if event.isRepeat {
+                guard preferences.playKeyRepeat else { return }
+                let count = (repeatCounts[event.keyCode] ?? 0) + 1
+                repeatCounts[event.keyCode] = count
+                // Smooth decay per repeat: 1 -> 0.88 -> 0.77 -> 0.68 ... floor at 0.42
+                gain = max(0.42, pow(0.88, Float(count)))
+                // Slight pitch softening as finger pressure settles during long hold
+                pitch = max(0.9, 1 - Float(count) * 0.006)
+            } else {
+                repeatCounts[event.keyCode] = 0
+            }
+
+            applyWideKey(gain: &gain, pitch: &pitch, for: event.keyCode)
+            player?.play(code: code, isDown: true, gainMultiplier: gain, pitchMultiplier: pitch)
+            if !event.isRepeat, preferences.dingOnReturn, KeyMapper.isReturn(event.keyCode) {
                 player?.playDing()
             }
         } else if preferences.playKeyRelease, let code {

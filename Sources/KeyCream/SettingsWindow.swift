@@ -8,6 +8,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private static let tabs = [
         (titleKey: "settings_general", symbol: "gearshape"),
         (titleKey: "settings_sound", symbol: "speaker.wave.2"),
+        (titleKey: "settings_stats", symbol: "chart.bar.fill"),
         (titleKey: "settings_about", symbol: "info.circle"),
     ]
 
@@ -45,6 +46,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         let pages: [AnyView] = [
             AnyView(SettingsPage(app: app) { GeneralSettings(app: app, preferences: app.preferences) }),
             AnyView(SettingsPage(app: app) { SoundSettings(app: app, preferences: app.preferences) }),
+            AnyView(SettingsPage(app: app) { StatsSettings(app: app) }),
             AnyView(SettingsPage(app: app) { AboutSettings(app: app, preferences: app.preferences) }),
         ]
         for (tab, page) in zip(Self.tabs, pages) {
@@ -68,11 +70,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     }
 }
 
-private func L(_ key: String) -> String {
+func L(_ key: String) -> String {
     Localization.string(key)
 }
 
-private let pageWidth: CGFloat = 520
+let pageWidth: CGFloat = 520
 
 /** Localization.string isn't observable, so a language change rebuilds the page. */
 private struct SettingsPage<Content: View>: View {
@@ -89,6 +91,28 @@ private struct SettingsPage<Content: View>: View {
 private struct GeneralSettings: View {
     let app: AppController
     @Bindable var preferences: Preferences
+
+    private var appBindingRows: [(bundleID: String, name: String)] {
+        preferences.appBindings.keys.sorted().map { bid in
+            (bid, Self.appName(forBundleID: bid))
+        }
+    }
+
+    private static func appName(forBundleID bid: String) -> String {
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bid) {
+            let name = url.deletingPathExtension().lastPathComponent
+            return name
+        }
+        return bid
+    }
+
+    private func addFrontmostApp() {
+        guard let target = app.lastExternalApp else { return }
+        if preferences.appBindings[target.bundleID] == nil {
+            // Default to Cherry MX Blue so the difference is instantly obvious; user can change right away
+            preferences.setBinding(bundleID: target.bundleID, packID: "CherryMX-blue-pbt")
+        }
+    }
 
     var body: some View {
         Form {
@@ -110,6 +134,40 @@ private struct GeneralSettings: View {
                         Button(L("open_login_items")) { SMAppService.openSystemSettingsLoginItems() }
                     }
                 }
+            }
+
+            Section {
+                ForEach(appBindingRows, id: \.bundleID) { row in
+                    HStack {
+                        Text(row.name)
+                        Spacer()
+                        Picker("", selection: Binding(
+                            get: { preferences.appBindings[row.bundleID] ?? "" },
+                            set: { newVal in preferences.setBinding(bundleID: row.bundleID, packID: newVal.isEmpty ? nil : newVal) }
+                        )) {
+                            Text(L("binding_default")).tag("")
+                            ForEach(app.packs, id: \.id) { pack in
+                                Text(pack.name).tag(pack.id)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(width: 210)
+                    }
+                }
+                HStack {
+                    Button(L("binding_add_frontmost")) {
+                        addFrontmostApp()
+                    }
+                    Spacer()
+                    if app.activeProfilePackName != nil {
+                        Label(String(format: L("binding_active_hint"), app.activeProfilePackName!), systemImage: "music.note")
+                            .font(.caption).foregroundStyle(.tint)
+                    }
+                }
+            } header: {
+                Text(L("binding_section_title"))
+            } footer: {
+                Footnote(L("binding_hint"))
             }
 
             Section(L("menu_bar")) {
@@ -252,6 +310,31 @@ private struct SoundSettings: View {
 
                 Section(L("feel_section")) {
                     Toggle(L("play_key_release"), isOn: $preferences.playKeyRelease)
+                    Toggle(L("play_key_repeat"), isOn: $preferences.playKeyRepeat)
+                    Toggle(isOn: $preferences.wideKeyTuning) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L("wide_key_tuning"))
+                            Text(L("wide_key_tuning_hint")).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    if preferences.wideKeyTuning {
+                        HStack(spacing: 10) {
+                            Text(L("wide_key_pitch_label")).font(.callout)
+                            Slider(value: Binding(get: { Double(preferences.wideKeyPitch) }, set: { preferences.wideKeyPitch = Float($0) }), in: 0.8...1.05) { editing in
+                                if !editing { app.playPreview() }
+                            }
+                            Text(String(format: "%d%%", Int(preferences.wideKeyPitch * 100))).font(.caption).monospacedDigit().foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
+                        }
+                        .padding(.leading, 16)
+                        HStack(spacing: 10) {
+                            Text(L("wide_key_gain_label")).font(.callout)
+                            Slider(value: Binding(get: { Double(preferences.wideKeyGain) }, set: { preferences.wideKeyGain = Float($0) }), in: 0.9...1.4) { editing in
+                                if !editing { app.playPreview() }
+                            }
+                            Text(String(format: "%d%%", Int(preferences.wideKeyGain * 100))).font(.caption).monospacedDigit().foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
+                        }
+                        .padding(.leading, 16)
+                    }
                     Toggle(L("vary_pitch"), isOn: $preferences.varyPitch)
                     Toggle(L("stereo_panning"), isOn: $preferences.stereoPanning)
                     Toggle(L("play_mouse_sounds"), isOn: $preferences.playMouseSounds)
@@ -340,6 +423,58 @@ private struct SoundSettings: View {
                     Text(L("quiet_section"))
                 } footer: {
                     Footnote(L("background_mode_hint_smart"))
+                }
+
+                Section {
+                    Toggle(L("night_quiet_enable"), isOn: $preferences.nightQuietEnabled)
+                    if preferences.nightQuietEnabled {
+                        HStack {
+                            Text(L("night_start_label"))
+                            Picker("", selection: $preferences.nightStartHour) {
+                                ForEach(0..<24, id: \.self) { h in Text(String(format: "%02d:00", h)).tag(h) }
+                            }.labelsHidden().frame(width: 96)
+                            Spacer()
+                            Text(L("night_end_label"))
+                            Picker("", selection: $preferences.nightEndHour) {
+                                ForEach(0..<24, id: \.self) { h in Text(String(format: "%02d:00", h)).tag(h) }
+                            }.labelsHidden().frame(width: 96)
+                        }
+                        HStack(spacing: 10) {
+                            Text(L("night_volume_label"))
+                            Slider(value: Binding(get: { Double(preferences.nightVolume) }, set: { preferences.nightVolume = Float($0) }), in: 0.05...0.8)
+                            Text(preferences.nightVolume.formatted(.percent.precision(.fractionLength(0)).locale(Localization.locale)))
+                                .font(.caption).monospacedDigit().foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
+                        }
+                        if app.isNightQuietActive {
+                            Label(L("night_active_now"), systemImage: "moon.fill").font(.caption).foregroundStyle(.indigo)
+                        }
+                    }
+                } header: {
+                    Text(L("night_quiet_section"))
+                } footer: {
+                    Footnote(L("night_quiet_hint"))
+                }
+
+                Section {
+                    Picker(L("ambient_label"), selection: $preferences.ambientKind) {
+                        ForEach(AmbientKind.allCases, id: \.self) { kind in
+                            Text(L(kind.titleKey)).tag(kind)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    if preferences.ambientKind != .off {
+                        HStack(spacing: 10) {
+                            Image(systemName: "speaker.wave.1.fill").foregroundStyle(.secondary)
+                            Slider(value: Binding(get: { Double(preferences.ambientVolume) }, set: { preferences.ambientVolume = Float($0) }), in: 0.01...0.5)
+                            Text(preferences.ambientVolume.formatted(.percent.precision(.fractionLength(0)).locale(Localization.locale)))
+                                .font(.caption).monospacedDigit().foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
+                            Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
+                        }
+                    }
+                } header: {
+                    Text(L("ambient_section"))
+                } footer: {
+                    Footnote(L("ambient_hint"))
                 }
             }
             .formStyle(.grouped)

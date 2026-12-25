@@ -8,6 +8,7 @@ final class Preferences {
         case enabled, volume, soundPack, outputDevice, backgroundMode
         case toggleShortcut, menuBarIcon, appearance, checksForUpdates, language
         case soundBehavior, quietTriggers, quietVolume, handleOtherApps
+        case wideKey, repeatKey, nightQuiet, appProfiles, ambient
     }
 
     enum Appearance: String, CaseIterable {
@@ -41,6 +42,17 @@ final class Preferences {
         static let quietMedia = "quietMedia"
         static let backgroundVolume = "backgroundVolume"
         static let autoManageKlack = "autoManageKlack"
+        static let playKeyRepeat = "playKeyRepeat"
+        static let wideKeyTuning = "wideKeyTuning"
+        static let wideKeyPitch = "wideKeyPitch"
+        static let wideKeyGain = "wideKeyGain"
+        static let nightQuietEnabled = "nightQuietEnabled"
+        static let nightStartHour = "nightStartHour"
+        static let nightEndHour = "nightEndHour"
+        static let nightVolume = "nightVolume"
+        static let appBindingsJSON = "appBindingsJSON"
+        static let ambientKind = "ambientKind"
+        static let ambientVolume = "ambientVolume"
         static let defaultShortcutConfigured = "defaultShortcutConfigured"
     }
 
@@ -88,6 +100,50 @@ final class Preferences {
     var backgroundVolume: Float { didSet { save(backgroundVolume, Key.backgroundVolume, .quietVolume) } }
     var autoManageKlack: Bool { didSet { save(autoManageKlack, Key.autoManageKlack, .handleOtherApps) } }
 
+    // 1. Key repeat
+    var playKeyRepeat: Bool { didSet { save(playKeyRepeat, Key.playKeyRepeat, .repeatKey) } }
+    // 2. Wide-key tuning
+    var wideKeyTuning: Bool { didSet { save(wideKeyTuning, Key.wideKeyTuning, .wideKey) } }
+    var wideKeyPitch: Float { didSet { save(wideKeyPitch, Key.wideKeyPitch, .wideKey) } }
+    var wideKeyGain: Float { didSet { save(wideKeyGain, Key.wideKeyGain, .wideKey) } }
+    // 3. Night quiet & per-app pack bindings
+    var nightQuietEnabled: Bool { didSet { save(nightQuietEnabled, Key.nightQuietEnabled, .nightQuiet) } }
+    var nightStartHour: Int { didSet { save(nightStartHour, Key.nightStartHour, .nightQuiet) } }
+    var nightEndHour: Int { didSet { save(nightEndHour, Key.nightEndHour, .nightQuiet) } }
+    var nightVolume: Float { didSet { save(nightVolume, Key.nightVolume, .nightQuiet) } }
+    private(set) var appBindings: [String: String] {
+        didSet {
+            let data = (try? JSONEncoder().encode(appBindings)) ?? Data()
+            defaults.set(data, forKey: Key.appBindingsJSON)
+            onChange?(.appProfiles)
+        }
+    }
+    // 5. Ambient sound
+    var ambientKind: AmbientKind {
+        didSet { save(ambientKind.rawValue, Key.ambientKind, .ambient) }
+    }
+    var ambientVolume: Float { didSet { save(ambientVolume, Key.ambientVolume, .ambient) } }
+
+    func setBinding(bundleID: String, packID: String?) {
+        var next = appBindings
+        if let packID { next[bundleID] = packID } else { next.removeValue(forKey: bundleID) }
+        appBindings = next
+    }
+
+    /** True if `hour` (0...23) falls inside the night window [nightStartHour, nightEndHour). */
+    func isNightHour(_ hour: Int) -> Bool {
+        Self.hourInWindow(hour, start: nightStartHour, end: nightEndHour)
+    }
+
+    static func hourInWindow(_ hour: Int, start: Int, end: Int) -> Bool {
+        let h = ((hour % 24) + 24) % 24
+        let s = ((start % 24) + 24) % 24
+        let e = ((end % 24) + 24) % 24
+        if s == e { return false }
+        if s < e { return h >= s && h < e }
+        return h >= s || h < e
+    }
+
     /** nil follows the system. */
     var language: String? { didSet {
         guard language != Localization.override else { return }
@@ -120,6 +176,22 @@ final class Preferences {
         tonePitch = defaults.object(forKey: Key.tonePitch) as? Float ?? 0
         backgroundVolume = defaults.object(forKey: Key.backgroundVolume) as? Float ?? 0.05
         autoManageKlack = defaults.object(forKey: Key.autoManageKlack) as? Bool ?? true
+        playKeyRepeat = defaults.object(forKey: Key.playKeyRepeat) as? Bool ?? true
+        wideKeyTuning = defaults.object(forKey: Key.wideKeyTuning) as? Bool ?? true
+        wideKeyPitch = defaults.object(forKey: Key.wideKeyPitch) as? Float ?? 0.92
+        wideKeyGain = defaults.object(forKey: Key.wideKeyGain) as? Float ?? 1.15
+        nightQuietEnabled = defaults.bool(forKey: Key.nightQuietEnabled)
+        nightStartHour = defaults.object(forKey: Key.nightStartHour) as? Int ?? 23
+        nightEndHour = defaults.object(forKey: Key.nightEndHour) as? Int ?? 8
+        nightVolume = defaults.object(forKey: Key.nightVolume) as? Float ?? 0.3
+        if let data = defaults.data(forKey: Key.appBindingsJSON),
+           let decoded = try? JSONDecoder().decode([String: String].self, from: data) {
+            appBindings = decoded
+        } else {
+            appBindings = [:]
+        }
+        ambientKind = defaults.string(forKey: Key.ambientKind).flatMap(AmbientKind.init(rawValue:)) ?? .off
+        ambientVolume = defaults.object(forKey: Key.ambientVolume) as? Float ?? 0.12
 
         outputDeviceUID = defaults.string(forKey: Key.outputDeviceUID)
         outputDeviceName = defaults.string(forKey: Key.outputDeviceName)

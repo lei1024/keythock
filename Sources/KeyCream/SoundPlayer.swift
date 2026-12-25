@@ -27,9 +27,11 @@ final class SoundPlayer {
     private var configObserver: NSObjectProtocol?
     private var pauseWorkItem: DispatchWorkItem?
     private let audioQueue = DispatchQueue(label: "com.lei1024.keycream.audio", qos: .userInteractive)
+    private lazy var ambient = AmbientPlayer(engine: engine, format: format)
 
     /** Idle pause shuts the audio engine down after a quiet stretch so it never holds audio hardware. */
     static var idlePauseSeconds: TimeInterval = 60
+    private var ambientIsPlaying = false
 
     /** User settings, applied on next play or immediately. */
     var volume: Float = 1.0
@@ -211,10 +213,10 @@ final class SoundPlayer {
 
     // MARK: - Playback
 
-    func play(code: String, isDown: Bool = true) {
+    func play(code: String, isDown: Bool = true, gainMultiplier: Float = 1, pitchMultiplier: Float = 1) {
         audioQueue.async { [self] in
             guard let match = resolveKey(code: code, isDown: isDown, keys: keys, availableCodes: availableCodes, isKeycapSet: isKeycapSet, playKeyRelease: playKeyRelease) else { return }
-            playPrepared(match.sound, gainScale: match.gainScale, pan: panFor(code: code), forceRate: match.forceRate)
+            playPrepared(match.sound, gainScale: match.gainScale * gainMultiplier, pan: panFor(code: code), forceRate: match.forceRate, pitchScale: pitchMultiplier)
         }
     }
 
@@ -327,13 +329,13 @@ final class SoundPlayer {
         return KeyMapper.pan(forScanCode: intCode)
     }
 
-    private func playPrepared(_ sound: PreparedSound, gainScale: Float, pan: Float, forceRate: Float?) {
+    private func playPrepared(_ sound: PreparedSound, gainScale: Float, pan: Float, forceRate: Float?, pitchScale: Float = 1) {
         ensureRunning()
         let player = players[nextPlayer]
         nextPlayer = (nextPlayer + 1) % players.count
 
         let variation: Float = varyPitch ? [0.95, 0.975, 1.0, 1.025, 1.05].randomElement()! : 1
-        let rate = (forceRate ?? variation) * toneRate
+        let rate = (forceRate ?? variation) * toneRate * pitchScale
         let buffer = Self.repitched(sound.buffer, rate: rate) ?? sound.buffer
 
         player.stop()
@@ -347,7 +349,10 @@ final class SoundPlayer {
     // MARK: - Engine lifecycle
 
     private func ensureRunning() {
-        guard !engine.isRunning else { return }
+        guard !engine.isRunning else {
+            audioQueue.async { [self] in self.ambient.resumeIfNeeded() }
+            return
+        }
         do {
             try engine.start()
         } catch {
@@ -355,12 +360,23 @@ final class SoundPlayer {
             try? engine.start()
         }
         routeOutput()
+        audioQueue.async { [self] in self.ambient.resumeIfNeeded() }
+    }
+
+    func setAmbient(kind: AmbientKind, volume: Float) {
+        audioQueue.async { [self] in
+            ambientIsPlaying = (kind != .off)
+            ensureRunning()
+            ambient.set(kind: kind, volume: volume)
+            scheduleIdlePause()
+        }
     }
 
     private func scheduleIdlePause() {
         pauseWorkItem?.cancel()
+        guard !ambientIsPlaying else { return }
         let work = DispatchWorkItem { [weak self] in
-            guard let self, self.engine.isRunning else { return }
+            guard let self, self.engine.isRunning, !self.ambientIsPlaying else { return }
             self.engine.pause()
         }
         pauseWorkItem = work
