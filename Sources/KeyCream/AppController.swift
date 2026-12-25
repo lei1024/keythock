@@ -607,7 +607,7 @@ final class AppController {
     @ObservationIgnored private var monitorIncludesMouse = false
 
     private func updateMonitoring() {
-        let wantsMouseEvents = preferences.playMouseSounds || preferences.playMode == .woodenFish || preferences.playMode == .mahjong || preferences.bongoCatEnabled
+        let wantsMouseEvents = preferences.playMouseSounds || preferences.playMode == .woodenFish
         let needsMonitor = preferences.isEnabled || preferences.toggleShortcut != nil || wantsMouseEvents || preferences.playMode != .normal
         if !needsMonitor || !KeyboardMonitor.hasPermission {
             monitor.stop()
@@ -693,22 +693,17 @@ final class AppController {
     }
 
     private func handleMouse(button: Int, isDown: Bool) {
-        guard isDown else {
-            if preferences.isEnabled, preferences.playMouseSounds, !isSpeakerGuardSilenced {
-                player?.playMouse(button: button, isDown: false)
+        // Pure sound behavior: mouse clicks ONLY make a sound if the user explicitly turned on "Mouse click sounds".
+        // Play modes (wooden fish / mahjong) handle their own mouse-click sound inside PlayModeEngine.
+        if preferences.playMode == .woodenFish || preferences.playMode == .mahjong {
+            if isDown {
+                playground.handleMouseClickPlayMode()
             }
             return
         }
-        // Play mode clicks (wooden fish / mahjong) or Bongo paw taps
-        if preferences.playMode == .woodenFish || preferences.playMode == .mahjong {
-            playground.handleMouseClickPlayMode()
-            return
-        } else if preferences.bongoCatEnabled {
-            playground.tapBongoPaw()
-        }
-        if preferences.playMode != .normal { return }
+        guard preferences.playMode == .normal else { return }
         guard preferences.isEnabled, preferences.playMouseSounds, !isSpeakerGuardSilenced else { return }
-        player?.playMouse(button: button, isDown: true)
+        player?.playMouse(button: button, isDown: isDown)
     }
 
 }
