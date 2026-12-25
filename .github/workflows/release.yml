@@ -1,6 +1,6 @@
 name: Release
 
-# Fork policy: never publish releases automatically on push. Trigger manually from the Actions tab.
+# Never publish releases automatically on push. Trigger manually from the Actions tab.
 on:
   workflow_dispatch:
 

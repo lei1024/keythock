@@ -1,7 +1,7 @@
 # KeyThock (standalone repository)
 
 macOS menu bar app (Swift, SwiftUI settings window, AppKit menu bar) that plays mechanical keyboard sounds on every keystroke.
-This project is maintained independently by **lei1024** as **KeyThock** (Bundle ID `com.lei1024.keycream` kept unchanged so TCC Input Monitoring grants persist across renames/upgrades), based on `halitsever/keycream` (MIT) and enriched with features adapted from **Kliq** (MIT, Crafter Station / sound design by Cris) and **Tics** (MIT, yestoall).
+This project (**KeyThock**, `lei1024/keythock`) is maintained independently by **lei1024** (detached from the upstream fork network on 2026-12-25; `isFork=false`) as **KeyThock** (Bundle ID `com.lei1024.keycream` kept unchanged so TCC Input Monitoring grants persist across renames/upgrades), based on `halitsever/keycream` (MIT) and enriched with features adapted from **Kliq** (MIT, Crafter Station / sound design by Cris) and **Tics** (MIT, yestoall).
 
 ## Verify a change
 
@@ -35,7 +35,7 @@ This project is maintained independently by **lei1024** as **KeyThock** (Bundle 
 - **Never call `security add-trusted-cert` in scripts.** It pops a macOS admin password dialog. Self-signed signing works fine *without* trusting the cert for Gatekeeper: use `codesign --keychain ... --sign <SHA-1-of-cert>`. `build.sh` manages a dedicated keychain at `~/.keycream-dev/signing.keychain-db` (`KeyCream Local Signing`). Its **Designated Requirement** (`identifier "com.lei1024.keycream" and certificate root = H"..."`) is stable across rebuilds, so Input Monitoring permission persists.
 - **Never auto-enable `SMAppService.mainApp.register()` on first run.** User runs Klack and KeyCream side-by-side; auto-login for both causes double sounds after reboot. Login item is strictly user-controlled.
 - **Never use `osascript` to control Klack from unattended scripts.** Klack's AppleScript `toggle` triggers a macOS Automation consent prompt which blocks if the user is away. To stop Klack cleanly, use `NSRunningApplication.terminate()` (`AppController.quitOtherSoundApps()`), which needs no permission.
-- **Fork release policy**: `.github/workflows/release.yml` and `docs.yml` are **manual-only** (`workflow_dispatch`). Never switch them back to `push: main`. `Updater.swift` points to `lei1024/keycream` releases; automatic update check defaults to **off** (`checksForUpdates = false`).
+- **Fork release policy**: `.github/workflows/release.yml` and `docs.yml` (removed) are **manual-only** (`workflow_dispatch`). Never switch them back to `push: main`. `Updater.swift` points to `lei1024/keycream` releases; automatic update check defaults to **off** (`checksForUpdates = false`).
 - **Localizations**: 12 folders in `Resources/Localization/*.lproj`. Every new UI string must be added to all 12 `Localizable.strings` and `NSInputMonitoringUsageDescription` localized in `InfoPlist.strings` (not hardcoded only in `Info.plist`).
 - **Credits**: Kliq keycap sets & mouse/ding samples are in `Resources/KeycapSets` and `Resources/Effects`; attribution is in `THIRD_PARTY_NOTICES.md`. Keep it intact.
 

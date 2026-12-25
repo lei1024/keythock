@@ -1,5 +1,5 @@
-blank_issues_enabled: false
+blank_issues_enabled: true
 contact_links:
-  - name: Report a security vulnerability
-    url: https://github.com/halitsever/keycream/security/advisories/new
-    about: Please report security problems privately, not in a public issue.
+  - name: Security advisories
+    url: https://github.com/lei1024/keythock/security/advisories/new
+    about: Report security vulnerabilities privately.
